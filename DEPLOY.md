@@ -1,4 +1,32 @@
-# 🚀 Инструкция по деплою бота на VPS
+# Запуск в Dokploy
+
+Создайте проект и в нём один ресурс **Docker Compose**. Compose соберёт `bot` (Telegram-бот, страница Mini App и HTTP API) и запустит `db` (MongoDB с постоянным томом `mongo_data`). Бот подключается к MongoDB по имени `db`. Имеющийся SOCKS5-прокси обслуживает исходящие запросы бота к Telegram.
+
+1. Загрузите текущую версию проекта в свой Git-репозиторий, включая `api/`, `mini-app/`, Dockerfile и lock-файл. Секреты из локального `.env` вводятся в панели.
+2. Для бесплатного адреса зарегистрируйте свободное имя в [Duck DNS](https://www.duckdns.org/) и укажите публичный IPv4 сервера. Для HTTPS через Dokploy откройте входящие TCP-порты 80 и 443.
+3. В проекте Dokploy создайте ресурс **Docker Compose**, выберите репозиторий и ветку с загруженными файлами. Выберите режим **Docker Compose**, путь `./docker-compose.yml`. Файл `docker-compose.override.yml` используется при локальном запуске для доступа с компьютера.
+4. В **Environment** заполните значения по образцу ниже. Для новой базы придумайте пароль. Compose сформирует строку подключения самостоятельно.
+
+```dotenv
+TG_TOKEN=<токен от BotFather>
+MINI_APP_URL=https://<ваше-имя>.duckdns.org
+TELEGRAM_PROXY_URL=socks5h://<логин>:<пароль>@<хост-прокси>:<порт>
+MONGO_USERNAME=admin
+MONGO_PASSWORD=<новый случайный пароль MongoDB>
+MONGO_DATABASE=secret-santa
+```
+
+Для SOCKS5 без авторизации используйте `socks5h://хост:порт`. Спецсимволы в логине и пароле прокси указывайте в URL-кодировке, например `@` как `%40`. Значение `socks5h` передаёт разрешение имени Telegram прокси-серверу.
+
+5. В **Domains → Add Domain** укажите полученный хост без `https://`, сервис `bot`, порт контейнера `5174` и путь `/`. Включите HTTPS и выберите Let’s Encrypt.
+6. Если локально работает бот с тем же токеном, остановите его. Нажмите **Deploy**. В логах `bot` появятся строки «MongoDB подключена» и «HTTP API готов. Подключение к Telegram: SOCKS5». В Telegram отправьте `/start`, нажмите «Открыть приложение» и создайте игру.
+
+Повторный Deploy использует тот же том с играми. Если переносите существующие данные, сначала сделайте резервную копию и проверьте перенос по инструкции в [руководстве проекта](readme.md#старые-игры).
+
+## Ручной запуск на VPS через SSH
+
+Для текущей Mini App в `.env` задайте `MINI_APP_URL` с постоянным HTTPS-доменом. Reverse proxy должен направлять и страницу, и `/api/` на `127.0.0.1:5174` (или APP_PORT). Перед первым переключением сохраните копию базы, проверьте `npm run legacy -- audit` на копии и остановите прежние процессы polling. Порядок переноса, проверки и отката описан в [руководстве проекта](readme.md).
+
 
 ## 📋 Быстрый деплой
 
@@ -80,7 +108,7 @@ MONGO_PORT=27017
 MONGO_USERNAME=your_username
 MONGO_PASSWORD=your_password
 MONGO_DATABASE=secret-santa
-MONGO_URI=mongodb://localhost:27017/secret-santa
+MONGO_URI=
 ```
 
 #### Продакшен (VPS)
@@ -95,7 +123,7 @@ MONGO_PORT=27017
 MONGO_USERNAME=your_username
 MONGO_PASSWORD=your_password
 MONGO_DATABASE=secret-santa
-MONGO_URI=mongodb://db:27017/secret-santa
+MONGO_URI=
 ```
 
 ### 📝 Ключевые отличия:
@@ -110,8 +138,7 @@ MONGO_URI=mongodb://db:27017/secret-santa
    - ⚠️ **ВАЖНО**: Убедитесь что используете правильный токен для каждой среды!
 
 3. **`MONGO_URI`**:
-   - **Локально**: `mongodb://localhost:27017/...`
-   - **Продакшен**: `mongodb://db:27017/...` (где `db` - имя сервиса из docker-compose.yml)
+   - Оставьте пустым, чтобы приложение само подставило адрес, имя базы, логин и пароль.
 
 ### 🐳 Docker Compose
 
@@ -144,7 +171,7 @@ nano .env
 Убедитесь что указаны:
 - ✅ `TG_TOKEN` - токен продакшен бота
 - ✅ `MONGO_HOST=db` (не localhost!)
-- ✅ `MONGO_URI=mongodb://db:27017/...` (не localhost!)
+- ✅ `MONGO_URI=` для встроенной базы Compose
 - ✅ Остальные переменные для MongoDB
 
 ### 4. Запустить всё

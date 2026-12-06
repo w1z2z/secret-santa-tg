@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 
-dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.resolve('.env') });
 
 // Формирование MONGO_URI с аутентификацией
 const getMongoUri = (): string => {
@@ -18,7 +18,7 @@ const getMongoUri = (): string => {
 
   // Если есть username и password, формируем URI с аутентификацией
   if (username && password) {
-    return `mongodb://${username}:${password}@${host}:${port}/${database}?authSource=admin`;
+    return `mongodb://${encodeURIComponent(username)}:${encodeURIComponent(password)}@${host}:${port}/${database}?authSource=admin`;
   }
 
   // Иначе без аутентификации

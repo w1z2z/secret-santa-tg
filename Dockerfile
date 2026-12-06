@@ -8,7 +8,7 @@ COPY package*.json ./
 COPY tsconfig.json ./
 
 # Install dependencies
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 # Copy source code
 COPY . .
@@ -25,10 +25,11 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install only production dependencies
-RUN npm ci --only=production
+RUN npm ci --omit=dev --no-audit --no-fund
 
 # Copy built files from builder
 COPY --from=builder /app/dist ./dist
+COPY mini-app ./mini-app
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
@@ -39,8 +40,7 @@ RUN mkdir -p /app/logs && chown -R nodejs:nodejs /app/logs
 
 USER nodejs
 
-# Expose port (if needed)
-# EXPOSE 3000
+EXPOSE 5174
 
 # Start the bot
 CMD ["node", "dist/index.js"]

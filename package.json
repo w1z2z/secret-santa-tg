@@ -4,10 +4,14 @@
   "description": "Secret-santa telegram bot",
   "main": "index.ts",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run build && node --test tests/*.test.cjs",
     "build": "tsc",
     "start": "node ./dist/index.js",
-    "dev": "nodemon index.ts"
+    "predev": "docker compose up -d --wait db",
+    "dev": "concurrently --kill-others --names bot,page \"npm:dev:bot\" \"npm:dev:page\"",
+    "dev:bot": "SANTA_DEV=1 nodemon --signal SIGTERM --ignore 'mini-app/**' --ignore 'tests/**' index.ts",
+    "dev:page": "browser-sync start --proxy http://127.0.0.1:5174 --files 'mini-app/**/*' --listen 127.0.0.1 --ports 5173,5173 --no-open --no-ui --no-online --no-ghost-mode --no-notify",
+    "legacy": "ts-node api/admin.ts"
   },
   "repository": {
     "type": "git",
@@ -32,14 +36,17 @@
     "@types/node": "^20.10.1",
     "@typescript-eslint/eslint-plugin": "^6.13.1",
     "@typescript-eslint/parser": "^6.13.1",
+    "browser-sync": "^3.0.4",
+    "concurrently": "^9.2.5",
     "eslint": "^8.54.0",
+    "nodemon": "^3.1.14",
     "ts-node": "^10.9.1",
     "typescript": "^5.3.2"
   },
   "dependencies": {
     "dotenv": "^16.3.1",
     "mongoose": "^8.0.2",
-    "nodemon": "^3.0.1",
+    "socks-proxy-agent": "^8.0.5",
     "telegraf": "^4.15.2"
   }
 }

@@ -161,7 +161,7 @@ export const chooseParticipant = async (ctx: any): Promise<void> => {
       {
         parse_mode: "Markdown",
         reply_markup: Markup.inlineKeyboard([
-          [Markup.button.callback('🎅 Узнать кто мой Дед-Мороз?', `santa_${finalParticipant._id}`)]
+          [Markup.button.callback('🎅 Узнать кто мой Дед Мороз?', `santa_${finalParticipant._id}`)]
         ]).reply_markup
       }
     );

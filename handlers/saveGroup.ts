@@ -7,7 +7,7 @@ import {Participants, Santa} from "../models";
 const santaInfo = (newSantaName: string, participants: string[], selectedPrice: string, secretCode: number, deadline?: string): string => {
   const deadlineText = deadline ? `\nДедлайн: *${deadline}* 📅` : '';
 
-  return `*Тайный Санта 🎅*
+  return `*Тайный Дед Мороз 🎅*
 
 *Информация о группе:*
 Название: *${newSantaName}* 🎄
@@ -158,7 +158,7 @@ export const saveGroup = async (ctx: any): Promise<void> => {
   } catch (e) {
     logger.error('SAVE_GROUP', `Пользователь ${userIdentifier}: Ошибка при создании группы`, e);
     try {
-      await ctx.reply('Произошла ошибка при создании Деда-Мороза. Попробуйте позже.');
+      await ctx.reply('Произошла ошибка при создании Деда Мороза. Попробуйте позже.');
     } catch (replyError) {
       logger.error('SAVE_GROUP', `Пользователь ${userIdentifier}: Не удалось отправить сообщение об ошибке`, replyError);
     }

@@ -1,0 +1,1457 @@
+<!doctype html>
+<!--
+  Open Design · OD Next handheld shell — platform-neutral phone (restrained camera dot and symmetric side keys — use when the brief names no platform).
+  Presentation shell for a phone-app prototype: keep the handset markup and
+  CSS, put the product inside the APP CONTENT slot (`.phone-content`). The
+  shell sets no typography, palette, spacing, or navigation for the app.
+  Derived from the Open Design mobile-app template (Apache-2.0).
+-->
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <title>Тайный Дед Мороз</title>
+  <style>
+/* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+   Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+   Native hidden and closed-dialog states take precedence over component display rules. */
+@layer od-layout {
+  [hidden]:not([hidden="until-found" i]) { display: none !important; }
+  dialog:not([open]) { display: none !important; }
+
+  :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+  /* containers */
+  .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+  .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+  .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+  .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+  .od-fill    { flex: 1 1 0; min-width: 0; }
+  .od-fixed   { flex: none; }
+  .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+  /* stacked information: each piece is its own line — never sibling inline spans */
+  .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+  :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+  .od-tile { display: grid; grid-template-rows: auto 1fr; }
+  :where(.od-tile) > :where(*) { display: block; }
+
+  /* media keeps its intrinsic ratio by default; never a distorted or cropped
+     cover by accident. height:auto lets the ratio win over an <img height="…">
+     attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+     AND add .od-media-cover together (per the core rule, only where a crop is
+     deliberate — tile thumbs, decorative fills — never on full-frame content). */
+  .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+  .od-media-cover { object-fit: cover; }
+
+  /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+  .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+  /* data text only — authored copy is rewritten to its budget instead */
+  .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .od-clamp-2 { -webkit-line-clamp: 2; }
+  .od-clamp-3 { -webkit-line-clamp: 3; }
+  .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+  .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+  .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+  /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+  .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+  .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+  /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+  .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+             padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+  .od-rail::-webkit-scrollbar { display: none; }
+  :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+  :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+  .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+  .od-touch  { min-width: 44px; min-height: 44px; }
+}
+:root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+/* /OD-LAYOUT-PRIMITIVES v1 */
+
+    /* Native hidden remains authoritative over component flex/grid styles. */
+    [hidden]:not([hidden="until-found" i]) { display: none !important; }
+
+    :root {
+      --phone-screen-width: 390px;
+      --phone-screen-height: 844px;
+      --phone-bezel: 10px;
+      --phone-outer-radius: 52px;
+      --phone-screen-radius: 42px;
+      --phone-safe-top: 50px;
+      --phone-safe-bottom: 29px;
+      --phone-system-fg: #17181a;
+      --phone-screen-bg: #f8f8f9;
+      --phone-stage-bg: #eaebee;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(255,255,255,.94), transparent 35%),
+        var(--phone-stage-bg, #eaebee);
+      color: #191a1d;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .phone-frame {
+      position: relative;
+      width: calc(var(--phone-screen-width, 390px) + var(--phone-bezel, 10px) * 2);
+      height: calc(var(--phone-screen-height, 844px) + var(--phone-bezel, 10px) * 2);
+      padding: var(--phone-bezel, 10px);
+      border-radius: var(--phone-outer-radius, 52px);
+      background:
+        linear-gradient(145deg, rgba(255,255,255,.2), transparent 17%),
+        linear-gradient(160deg, #3f4146 0%, #202227 48%, #0b0c0f 100%);
+      box-shadow:
+        inset 0 0 0 1px rgba(255,255,255,.13),
+        inset 0 0 0 2px rgba(0,0,0,.85),
+        0 32px 68px -20px rgba(10,12,16,.52),
+        0 10px 24px -10px rgba(10,12,16,.32);
+      isolation: isolate;
+    }
+
+    .phone-frame::before,
+    .phone-frame::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      top: 96px;
+      bottom: 96px;
+      width: 2px;
+      background: linear-gradient(to bottom, transparent, rgba(255,255,255,.13) 16%, transparent 30%, transparent 72%, rgba(255,255,255,.07) 88%, transparent);
+    }
+    .phone-frame::before { left: 0; }
+    .phone-frame::after { right: 0; }
+
+    .hardware-button {
+      position: absolute;
+      width: 4px;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #08090b, #2a2d33 60%, #08090b);
+      box-shadow: inset 0 1px rgba(255,255,255,.08);
+    }
+    .hardware-button.volume { left: -3px; top: 222px; height: 86px; }
+    .hardware-button.power { right: -3px; top: 270px; height: 82px; }
+
+    .phone-screen {
+      position: relative;
+      width: var(--phone-screen-width, 390px);
+      height: var(--phone-screen-height, 844px);
+      overflow: hidden;
+      border-radius: var(--phone-screen-radius, 42px);
+      background: var(--phone-screen-bg, #f8f8f9);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+    }
+
+    .phone-content {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      padding-top: var(--phone-safe-top, 50px);
+      padding-bottom: var(--phone-safe-bottom, 29px);
+      background: var(--phone-screen-bg, #f8f8f9);
+    }
+
+    .camera-dot {
+      position: absolute;
+      z-index: 20;
+      top: 13px;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 35%, #344154 0 12%, #0a0c10 34%, #000 76%);
+      box-shadow: 0 0 0 1px rgba(255,255,255,.06);
+      pointer-events: none;
+    }
+
+    .status-bar {
+      position: absolute;
+      z-index: 15;
+      inset: 0 0 auto;
+      height: var(--phone-safe-top, 50px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+      align-items: start;
+      padding: 14px 20px 0;
+      color: var(--phone-system-fg, #17181a);
+      opacity: .8;
+      pointer-events: none;
+    }
+    .status-time {
+      justify-self: start;
+      display: flex;
+      align-items: center;
+      height: 15px;
+      font-size: 14px;
+      font-weight: 560;
+      line-height: 1;
+      letter-spacing: .01em;
+    }
+    .status-cutout-zone { width: 56px; }
+    .status-icons {
+      justify-self: end;
+      display: inline-flex;
+      align-items: center;
+      height: 15px;
+      gap: 6px;
+    }
+    .status-icons svg {
+      display: block;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.35;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .status-icons .connectivity { width: 15px; height: 12px; }
+    .status-icons .wifi { width: 15px; height: 12px; }
+    .status-icons .battery { width: 19px; height: 11px; }
+
+    .gesture-indicator {
+      position: absolute;
+      z-index: 20;
+      left: 50%;
+      bottom: 8px;
+      width: 96px;
+      height: 4px;
+      transform: translateX(-50%);
+      border-radius: 99px;
+      background: var(--phone-system-fg, #17181a);
+      opacity: .86;
+      pointer-events: none;
+    }
+
+    /* Presentation scaling: keep the whole handset visible on short viewports. */
+    @media (max-height: 927px) { .phone-frame { zoom: 0.9; } }
+    @media (max-height: 840px) { .phone-frame { zoom: 0.82; } }
+    @media (max-height: 771px) { .phone-frame { zoom: 0.74; } }
+    @media (max-height: 702px) { .phone-frame { zoom: 0.66; } }
+    /* Narrow viewports: the handset chrome collapses and the screen fills the
+       viewport, so the app behaves like a real phone page instead of
+       scrolling sideways. */
+    @media (max-width: 480px) {
+      body { padding: 0; display: block; }
+      .phone-frame { width: 100%; height: 100dvh; padding: 0; border-radius: 0; background: none; box-shadow: none; zoom: 1; }
+      .phone-frame::before, .phone-frame::after, .hardware-button { display: none; }
+      .phone-screen { width: 100%; height: 100%; border-radius: 0; }
+    }
+:root {
+  color-scheme:dark;
+  --paper:#181f25; --surface:#222c32; --ink:#f7ecd9; --quiet:#c1c7bb;
+  --line:#465351; --pine:#a9d0b6; --pine-deep:#c2dec9; --on-pine:#172d24;
+  --berry:#f2a4b4; --berry-bg:#442a37; --gold:#e5bf7c;
+  --tag:#edcf97; --tag-ink:#203d31; --tag-line:#a77b43; --tag-cord:#c46e7a;
+  --tint:#273a34; --stage:#272d34; --soft-gold:#f0d091;
+  --display: Georgia, 'Times New Roman', serif;
+  --body: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --gutter:24px; --radius:12px; --movement:340ms;
+}
+body {font:400 16px/1.5 var(--body); background:var(--stage); color:var(--ink)}
+.phone-screen,.phone-content {background:var(--paper)}
+.phone-frame {--phone-system-fg:var(--ink)}
+.status-bar {background:var(--paper)}
+.gesture-indicator {box-shadow:0 0 0 4px var(--paper)}
+.app {position:relative;display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;isolation:isolate}
+button,input,a { -webkit-tap-highlight-color:transparent }
+button,input {font:inherit}
+button {border:0;cursor:pointer}
+a {color:inherit}
+button:disabled {cursor:default}
+:where(button,a,input,[tabindex]):focus-visible {outline:2px solid var(--berry);outline-offset:3px}
+h1,h2,h3,p,ul,ol {margin:0}
+h1,h2 {font-family:var(--display);font-weight:400;line-height:1.04;letter-spacing:-.043em;overflow-wrap:anywhere}
+h1 {font-size:clamp(34px,10vw,46px)}
+h2 {font-size:26px}
+h3 {font-size:16px;line-height:1.35}
+small,.small {font-size:14px;line-height:1.45}
+.muted {color:var(--quiet)}
+.od-icon {--od-icon-size:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.top {min-height:56px;padding:4px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-areas:"back brand tools";align-items:center;gap:4px;background:var(--paper);border-bottom:1px solid var(--line)}
+.brand {grid-area:brand;display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px;font-weight:720}
+.brand .od-icon {--od-icon-size:17px;color:var(--berry)}
+.top-end {grid-area:tools;justify-self:end;display:flex;gap:4px}
+.icon-btn,.back {min-height:44px;min-width:44px;background:transparent;color:var(--pine);display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
+.back {grid-area:back;justify-self:start;gap:2px;font-size:14px;font-weight:650;padding:0 4px}
+.back .od-icon {--od-icon-size:17px}
+.page {
+  position:relative;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:none;
+  scroll-padding-block:24px;
+  padding:24px var(--gutter) 32px;
+}
+.page::-webkit-scrollbar {display:none}
+.page > :first-child {margin-top:0}
+.heading {margin-bottom:20px}
+.heading .meta {margin-top:16px}
+.intro {margin:12px 0 24px;color:var(--quiet)}
+.kicker {font-size:11px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--berry);line-height:1.45}
+.actions {display:grid;gap:8px}
+.btn {min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 13px;border-radius:var(--radius);border:1px solid transparent;background:transparent;color:var(--pine);font-weight:720;font-size:15px;line-height:1.3;text-align:center;text-decoration:none}
+.btn.primary {background:var(--pine);color:var(--on-pine)}
+.btn.primary:disabled {background:var(--tint);color:var(--quiet)}
+.btn.outline {border-color:var(--line);background:var(--surface);color:var(--pine)}
+.btn.text {color:var(--pine)}
+.btn .od-icon {--od-icon-size:18px}
+@media (hover:hover) {
+  .btn.outline:hover,.icon-btn:hover,.back:hover,.game-row:hover,.btn.text:hover,.choice:hover {background:var(--tint)}
+  .btn.primary:not(:disabled):hover {background:var(--pine-deep);color:var(--on-pine)}
+  .create-hero:hover {background:#235244}
+}
+.home-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:20px}
+.game-total {font-size:13px;font-weight:650;color:var(--quiet);white-space:nowrap}
+.winter {position:relative;overflow:hidden;border-radius:16px;background:#1a4336;color:#fff4d8}
+.create-hero {width:100%;min-height:150px;padding:20px;text-align:left;display:flex;align-items:flex-end;position:relative;isolation:isolate;overflow:hidden;background:#243d35;color:#fff4d8;border-radius:16px}
+.create-label {z-index:2;display:grid;justify-items:start;gap:12px}
+.create-label strong {font:400 28px/1 var(--display);letter-spacing:-.04em}
+.create-label .round {display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#f2dfb7;color:#214538}
+.round .od-icon {--od-icon-size:19px}
+.hero-art {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.hero-tag {
+  --hole-y:14px;
+  position:absolute;right:26px;top:34px;width:100px;height:104px;
+  display:grid;place-items:center;padding-top:16px;color:var(--tag-ink);
+  transform:rotate(-14deg);
+}
+.hero-tag-paper {
+  position:absolute;inset:0;background:var(--tag);
+  clip-path:polygon(19% 0,81% 0,100% 19px,100% 100%,0 100%,0 19px);
+  mask-image:radial-gradient(circle at 50% var(--hole-y),transparent 4px,#000 5px);
+}
+.hero-tag-paper::after {
+  content:"";position:absolute;inset:0;background:var(--tag-line);
+  clip-path:path(evenodd,"M23 8H77L92 23V96H8V23Z M23.4 9H76.6L91 23.4V95H9V23.4Z");
+}
+.hero-tag-eye {
+  position:absolute;left:50%;top:var(--hole-y);width:11px;height:11px;
+  border:1px solid var(--tag-line);border-radius:50%;transform:translate(-50%,-50%);
+}
+.tag-loop {
+  --loop-anchor-x:23px;--loop-anchor-y:48px;
+  position:absolute;
+  width:46px;height:52px;background:var(--tag-cord);
+  clip-path:path("M21 49C9 43 2 32 2 20C2 8 11 2 22 2C34 2 44 11 44 23C44 33 37 44 24 50Q21 51 22 46C33 41 40 32 40 23C40 13 32 6 22 6C13 6 6 11 6 20C6 30 12 40 23 46Z");
+}
+.hero-loop {left:calc(50% - var(--loop-anchor-x));top:calc(var(--hole-y) - var(--loop-anchor-y))}
+.tag-loop.front {
+  clip-path:path("M44 23C44 33 37 44 24 50Q21 51 22 46C33 41 40 32 40 23Z");
+}
+.hero-tag .od-icon {position:relative;--od-icon-size:43px;stroke-width:1.35}
+.tag-snow {
+  position:absolute;inset:0;pointer-events:none;color:var(--soft-gold);
+}
+.tag-snowflake {
+  position:absolute;left:var(--x);top:var(--y);opacity:var(--flake-opacity);
+  transform:translate(-50%,-50%) perspective(100px) rotateZ(var(--angle))
+    rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+}
+.tag-snowflake .od-icon {--od-icon-size:var(--flake-size);display:block;stroke-width:1.75}
+.ambient-snow {
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  z-index:-1;transition:opacity 180ms ease-out;
+}
+.ambient-snow i {
+  position:absolute;display:block;left:var(--x);top:0;width:var(--snow-size);
+  height:100%;opacity:var(--flake-opacity);
+  animation:ambient-fall var(--fall) var(--delay) linear infinite;
+}
+.ambient-snow i::before {
+  content:"";display:block;width:100%;height:var(--snow-size);
+  border-radius:50%;background:#dcecf2;
+}
+.app[data-snow="off"] .ambient-snow {display:none}
+.app:has(.form input:focus) .ambient-snow {opacity:.3}
+.app:has(.form input:focus) .ambient-snow i {animation-play-state:paused}
+@keyframes ambient-fall {
+  0% {transform:translate(0,-4%);opacity:0}
+  14%,84% {opacity:var(--flake-opacity)}
+  100% {transform:translate(var(--drift),104%);opacity:0}
+}
+.home-actions {margin-bottom:24px}
+.game-list,.people,.wish-list,.result-list,.steps {list-style:none;padding:0}
+.game-list {border-top:1px solid var(--line)}
+.game-row {display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;text-align:left;background:transparent;color:var(--ink);padding:16px;border-bottom:1px solid var(--line)}
+.tile-icon {display:grid;place-items:center;width:38px;height:38px;border-radius:10px;color:var(--pine);background:var(--tint)}
+.tile-icon.alt {color:var(--berry);background:var(--berry-bg)}
+.tile-icon .od-icon {--od-icon-size:19px}
+.game-name {font-weight:740;line-height:1.35;overflow-wrap:anywhere}
+.game-state {color:var(--pine);font-size:13px;font-weight:680;line-height:1.4;margin-top:3px}
+.row-meta {color:var(--quiet);font-size:13px;overflow-wrap:anywhere}
+.empty {text-align:center;padding:35px 12px;color:var(--quiet);border:1px dashed var(--line);border-radius:var(--radius)}
+.home-footer {display:flex;justify-content:center;margin-top:16px}
+.home-footer .btn {font-size:14px}
+.meta {display:grid;grid-template-columns:1fr 1fr;border-block:1px solid var(--line);padding:12px 0;gap:8px}
+.meta-item {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+.meta-item + .meta-item {padding-left:12px;border-left:1px solid var(--line)}
+.meta-item .od-icon {color:var(--gold);--od-icon-size:19px}
+.meta-item strong {font-size:16px;line-height:1.25}
+.meta-item small {font-size:12px;color:var(--quiet);line-height:1.35}
+.status {display:flex;align-items:center;gap:8px;color:var(--pine);font-size:14px;font-weight:750;margin:14px 0 0}
+.status::before {content:"";width:8px;height:8px;background:currentColor;border-radius:50%;flex:none}
+.status.complete {color:var(--berry)}
+.section {margin-top:22px}
+.section-head {display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.section-head small {color:var(--quiet);white-space:nowrap}
+.person {display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.avatar {display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--tint);color:var(--pine);font-size:13px;font-weight:760}
+.person:nth-child(3n+2) .avatar {background:var(--berry-bg);color:var(--berry)}
+.person:nth-child(3n) .avatar {background:var(--surface);color:var(--gold);border:1px solid var(--line)}
+.person-name {flex:1;min-width:0;font-size:15px;font-weight:630;line-height:1.35}
+.person small {color:var(--quiet);font-size:12px}
+.remark {margin:8px 0 0;color:var(--quiet);font-size:14px}
+.game-actions {margin-top:20px}
+.invite-tag {margin-top:16px}
+.inline-invite {margin-top:8px}
+.game-tag {
+  --tag-hole-x:16px;
+  position:relative;isolation:isolate;width:100%;padding:25px 20px 20px 40px;
+  color:#fff3d4;min-height:114px;display:grid;align-content:center;justify-items:start;
+}
+.game-tag-loop {
+  left:calc(var(--tag-hole-x) - var(--loop-anchor-x));top:calc(50% - var(--loop-anchor-y));
+  transform-origin:var(--loop-anchor-x) var(--loop-anchor-y);
+  transform:rotate(-90deg) scale(.68);pointer-events:none;
+}
+.game-tag-paper {
+  position:absolute;inset:0;border-radius:16px;background:#244739;
+  mask-image:radial-gradient(circle at var(--tag-hole-x) 50%,transparent 5px,#000 6px);
+  pointer-events:none;
+}
+.game-tag-eye {
+  position:absolute;top:50%;left:var(--tag-hole-x);width:14px;height:14px;
+  border:2px solid var(--soft-gold);border-radius:50%;
+  transform:translate(-50%,-50%);pointer-events:none;
+}
+.game-tag .kicker {color:#f2cc89;font-family:var(--body);letter-spacing:.11em;z-index:1}
+.game-tag-value {font:400 clamp(38px,11vw,50px)/1.07 var(--display);letter-spacing:-.045em;overflow-wrap:anywhere;z-index:1}
+.code-tag {
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  background:transparent;border-radius:16px;text-align:left;
+}
+.code-tag .od-field {position:relative;z-index:1}
+.code-tag .game-tag-value {
+  font:750 clamp(24px,7vw,30px)/1.15 var(--body);font-variant-numeric:tabular-nums;letter-spacing:.055em;
+}
+.code-copy-action {
+  position:relative;z-index:1;display:grid;align-content:center;justify-items:center;gap:4px;
+  margin-inline-start:auto;min-width:84px;min-height:44px;padding-inline-start:8px;
+  border-inline-start:1px solid #6b8d7a;color:#e0ede2;
+  font-size:12px;font-weight:650;line-height:1.2;white-space:nowrap;
+}
+.code-copy-action .od-icon {--od-icon-size:18px}
+@media (hover:hover) {
+  .code-tag:hover .game-tag-paper {background:#2b5142}
+}
+.game-tag.first {animation:tag-in var(--movement) ease-out both}
+.game-tag.first .game-tag-loop {animation:ribbon-in var(--movement) ease-out both}
+@keyframes tag-in {from {transform:translateY(7px);opacity:.28} to {transform:none;opacity:1}}
+@keyframes ribbon-in {from {transform:rotate(-94deg) scale(.68)}}
+.result-wishes {display:grid;gap:16px;margin-top:16px}
+.result-list {margin-top:6px}
+.result-list li {position:relative;padding-left:17px;overflow-wrap:anywhere}
+.result-list li + li {margin-top:4px}
+.result-list li::before {content:"";position:absolute;left:2px;top:.65em;width:5px;height:5px;border-radius:50%;background:var(--gold)}
+.form {display:grid;gap:20px}
+.form fieldset {margin:0;padding:0;border:0;min-width:0}
+.field {display:grid;gap:6px;min-width:0}
+.field label,.form legend {font-size:15px;font-weight:730}
+.form legend {margin-bottom:8px;padding:0}
+.field input {width:100%;min-width:0;min-height:48px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font-size:16px}
+.field input::placeholder {color:var(--quiet)}
+.field input[aria-invalid="true"] {border-color:var(--berry)}
+.field input[type="date"] {display:block;appearance:none}
+.helper {font-size:13px;color:var(--quiet);line-height:1.45}
+.error {color:var(--berry);font-weight:650;font-size:14px;line-height:1.4}
+.choices {display:flex;flex-wrap:wrap;gap:8px}
+.choice {min-height:44px;padding:6px 11px;display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:650;white-space:nowrap;cursor:pointer;position:relative}
+.choice:has(input:checked) {background:var(--tint);border-color:var(--pine);color:var(--pine)}
+.choice:has(input:focus-visible) {outline:2px solid var(--berry);outline-offset:3px}
+.visually-hidden,.choice input {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:-1px;padding:0;border:0}
+.custom {margin-top:10px}
+.switch-line {display:flex;align-items:center;justify-content:space-between;min-height:48px;font-weight:730;gap:8px;border-block:1px solid var(--line);cursor:pointer}
+.switch {appearance:none;width:48px;height:28px;border:1px solid var(--line);border-radius:18px;background:var(--surface);margin:0;position:relative;flex:none;cursor:pointer}
+.switch::after {content:"";position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;background:var(--quiet);transition:transform 180ms ease-out}
+.switch:checked {background:var(--pine);border-color:var(--pine)}
+.switch:checked::after {transform:translateX(20px);background:var(--on-pine)}
+.person-form {display:grid;gap:20px}
+.wish-editor {min-width:0}
+.wish-head {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wish-head small {color:var(--quiet);white-space:nowrap}
+.wish-list li {display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);min-height:44px;font-size:15px;overflow-wrap:anywhere}
+.wish-list li span {min-width:0}
+.wish-list .icon-btn {color:var(--berry)}
+.wish-add {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.wish-add input:focus {border-color:var(--berry);outline:none}
+.wish-add .btn {min-height:48px}
+.confirm {width:min(352px,calc(100vw - 32px));max-height:calc(100dvh - 40px);padding:22px;border-radius:16px;border:1px solid var(--line);background:var(--paper);color:var(--ink);overflow:auto;box-shadow:0 20px 64px #171e2580}
+.confirm::backdrop {background:#14231fd0}
+.confirm .actions {margin-top:16px}
+.confirm p {margin-top:10px}
+.confirm .people {margin-top:8px}
+.invite-link {overflow-wrap:anywhere}
+.steps {display:grid;gap:17px;counter-reset:step}
+.steps li {counter-increment:step;display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px}
+.steps li::before {content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--tint);color:var(--pine);font-weight:730;font-size:14px}
+.steps h3 {margin-bottom:3px}
+.spinner {display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 750ms linear infinite}
+@keyframes spin {to {transform:rotate(1turn)}}
+.visually-hidden:empty {display:none}
+@media (max-width:375px) {
+  :root {--gutter:20px}
+  .hero-tag {right:20px}
+  .create-label strong {font-size:26px}
+  .top {padding-inline:12px}
+}
+@media (max-width:480px) {
+  .phone-frame {height:var(--app-height,100dvh);--phone-safe-top:max(env(safe-area-inset-top,0px),var(--tg-safe-top,0px));--phone-safe-bottom:max(12px,env(safe-area-inset-bottom,0px),var(--tg-safe-bottom,0px))}
+  .status-bar,.camera-dot,.gesture-indicator {display:none}
+}
+@media (prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .ambient-snow i {top:var(--y);height:0}
+}
+
+  </style>
+</head>
+<body>
+  <div class="phone-frame" data-phone-shell data-platform="neutral">
+    <span class="hardware-button volume" aria-hidden="true"></span>
+    <span class="hardware-button power" aria-hidden="true"></span>
+
+    <section class="phone-screen" data-phone-screen>
+      <main class="phone-content" data-phone-content>
+        <!-- APP CONTENT START -->
+        <div id="app" class="app">
+          <header id="app-header" class="top"></header>
+          <div class="page" aria-labelledby="page-title">
+            <noscript><p>Включи JavaScript, чтобы открыть приложение.</p></noscript>
+          </div>
+        </div>
+        <dialog class="confirm" id="modal" aria-labelledby="modal-title"></dialog>
+        <p id="announce" class="visually-hidden" aria-live="polite"></p>
+        <!-- APP CONTENT END -->
+      </main>
+
+      <div class="status-bar" aria-hidden="true">
+        <span class="status-time">9:41</span>
+        <span class="status-cutout-zone"></span>
+        <span class="status-icons">
+          <svg class="connectivity" viewBox="0 0 15 12"><path d="M1.5 10.5v-2m4 2v-4.5m4 4.5v-7m4 7v-9"/></svg>
+          <svg class="wifi" viewBox="0 0 16 12"><path d="M1.5 4.7a9.2 9.2 0 0 1 13 0M4.2 7.3a5.4 5.4 0 0 1 7.6 0M6.9 10a1.55 1.55 0 0 1 2.2 0"/></svg>
+          <svg class="battery" viewBox="0 0 20 11"><rect x=".75" y="1.25" width="16.5" height="8.5" rx="2"/><path d="M18.5 4v3M3.2 3.4h10.4v4.2H3.2z" fill="currentColor" stroke="none"/></svg>
+        </span>
+      </div>
+      <div class="camera-dot" aria-hidden="true"></div>
+      <div class="gesture-indicator" aria-hidden="true"></div>
+    </section>
+  </div>
+<script>
+(() => {
+  'use strict';
+  const app = document.querySelector('#app');
+  const header = app.querySelector('#app-header');
+  const scroller = app.querySelector('.page');
+  const dialog = document.querySelector('#modal');
+  const announce = document.querySelector('#announce');
+  const telegram = window.Telegram?.WebApp;
+  const query = new URLSearchParams(location.search);
+  const emptyDemo = query.get('games') === 'empty';
+  const storageKey = emptyDemo ? 'santa-paper-empty-v1' : 'santa-paper-v1';
+  const date = '2026-12-24';
+  const money = new Intl.NumberFormat('ru-RU');
+  const peers = [
+    {id:'boris', name:'Борис', want:[], avoid:[]},
+    {id:'vera', name:'Вера', want:['Книга с зимними рассказами','Чай с бергамотом'], avoid:['Парфюм','Сладости с орехами']},
+    {id:'dima', name:'Дима', want:['Тёплые носки'], avoid:[]},
+    {id:'lena', name:'Лена', want:[], avoid:[]}
+  ];
+  const paths = {
+    gift:'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8H8.5a2.5 2.5 0 1 1 2.4-3.1L12 8Zm0 0h3.5a2.5 2.5 0 1 0-2.4-3.1L12 8Z"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    left:'<path d="m14 5-7 7 7 7"/>',
+    right:'<path d="m9 5 7 7-7 7"/>',
+    arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>',
+    key:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9m-3 0v3m-3-3v2"/>',
+    snow:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M5 5l1 4-4 1m17 9-1-4 4-1M2 14l4 1-1 4M22 10l-4-1 1-4"/>',
+    snowOff:'<path d="M3 3l18 18M12 2v5m0 10v5M9 4l3 3 3-3M9 20l3-3 3 3M3.3 17l5.5-3.2m6.4-3.6L20.7 7M2 14l4 1-1 4M22 10l-4-1 1-4"/>',
+    help:'<circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 0 1 5.5.6c0 1.9-2.8 2.1-2.8 4.1m0 3.1h.01"/>',
+    calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/>',
+    wallet:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 9V7a2 2 0 0 1 1.5-2l12-2m4.5 8h-5a2 2 0 0 0 0 4h5m-4.9-2h.01"/>',
+    share:'<path d="M12 15V3m-4 4 4-4 4 4M5 11v9h14v-9"/>',
+    copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>',
+    tag:'<path d="m4 10 6-6h8l2 2v8l-6 6a2 2 0 0 1-3 0l-7-7a2 2 0 0 1 0-3Z"/><circle cx="15.5" cy="8.5" r="1"/>'
+  };
+
+  function node(selector, root = app) { return root.querySelector(selector); }
+  function escape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+  }
+  function icon(name) {
+    return `<svg class="od-icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
+  }
+  // Telegram press kit, permitted for Telegram link and share buttons: https://telegram.org/press#telegram-logos
+  function telegramIcon(action) {
+    const gradient = `telegram-blue-${action}`;
+    return `<svg class="od-icon" viewBox="0 0 1000 1000" aria-hidden="true">
+      <defs><linearGradient id="${gradient}" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#2AABEE"/><stop offset="100%" stop-color="#229ED9"/>
+      </linearGradient></defs>
+      <g stroke="none">
+        <circle cx="500" cy="500" r="500" fill="url(#${gradient})"/>
+        <path fill="#fff" d="M226.328419,494.722069 C372.088573,431.216685 469.284839,389.350049 517.917216,369.122161 C656.772535,311.36743 685.625481,301.334815 704.431427,301.003532 C708.567621,300.93067 717.815839,301.955743 723.806446,306.816707 C728.864797,310.92121 730.256552,316.46581 730.922551,320.357329 C731.588551,324.248848 732.417879,333.113828 731.758626,340.040666 C724.234007,419.102486 691.675104,610.964674 675.110982,699.515267 C668.10208,736.984342 654.301336,749.547532 640.940618,750.777006 C611.904684,753.448938 589.856115,731.588035 561.733393,713.153237 C517.726886,684.306416 492.866009,666.349181 450.150074,638.200013 C400.78442,605.66878 432.786119,587.789048 460.919462,558.568563 C468.282091,550.921423 596.21508,434.556479 598.691227,424.000355 C599.00091,422.680135 599.288312,417.758981 596.36474,415.160431 C593.441168,412.561881 589.126229,413.450484 586.012448,414.157198 C581.598758,415.158943 511.297793,461.625274 375.109553,553.556189 C355.154858,567.258623 337.080515,573.934908 320.886524,573.585046 C303.033948,573.199351 268.692754,563.490928 243.163606,555.192408 C211.851067,545.013936 186.964484,539.632504 189.131547,522.346309 C190.260287,513.342589 202.659244,504.134509 226.328419,494.722069 Z"/>
+      </g>
+    </svg>`;
+  }
+  function tagSnow(positions) {
+    const flakes = positions.map(([x,y,size,angle,tiltX,tiltY]) => {
+      const opacity = 0.35 + size * 0.022;
+      return `<span class="tag-snowflake" style="--x:${x}%;--y:${y}%;--flake-size:${size}px;--angle:${angle}deg;--tilt-x:${tiltX}deg;--tilt-y:${tiltY}deg;--flake-opacity:${opacity}">${icon('snow')}</span>`;
+    });
+    return `<span class="tag-snow" aria-hidden="true">${flakes.join('')}</span>`;
+  }
+  function snowfall() {
+    const positions = [2,3,5,7,9,12,16,20,25,31,37,43,49,55,61,67,73,79,84,88,91,93,95,97,98,
+      4,8,11,15,22,29,39,47,58,66,76,83,90,94,96];
+    const flakes = positions.map((x,index) => {
+      const duration = 16 + (index % 7) * 2;
+      const delay = (index * 7.7) % duration;
+      const size = index % 4 === 0 ? 3 : 2;
+      const opacity = x < 12 || x > 88 ? .54 : .28;
+      const drift = index % 2 === 0 ? 9 : -9;
+      return `<i style="--x:${x}%;--y:${(index * 23) % 97}%;--snow-size:${size}px;--fall:${duration}s;--delay:-${delay}s;--flake-opacity:${opacity};--drift:${drift}px"></i>`;
+    });
+    return `<span class="ambient-snow" aria-hidden="true">${flakes.join('')}</span>`;
+  }
+  function getLocal(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    catch { return fallback; }
+  }
+  function putLocal(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch { /* The same state remains available in this tab. */ }
+  }
+  function person(id, name, want = [], avoid = []) { return {id,name,want,avoid}; }
+  const telegramName = [telegram?.initDataUnsafe?.user?.first_name, telegram?.initDataUnsafe?.user?.last_name].filter(Boolean).join(' ');
+  function fixture(id, code, name, owner, members, assignment = null) {
+    return {id,code,name,date,budget:1500,owner,members,assignment, activityAt:0, drawAt:0, simulate:false};
+  }
+  function initialGames() {
+    const family = [person('home','Аня'), ...structuredClone(peers)];
+    const incoming = [person('anya','Аня'), ...structuredClone(peers.slice(0,3))];
+    const hostGame = fixture('family','241225','Семейный обмен','home',family);
+    const invitedGame = fixture('invited','241224','Семейный обмен','anya',incoming);
+    const completed = fixture('finished','241226','Подарки в офисе','boris',family,
+      {home:'lena',lena:'boris',boris:'vera',vera:'dima',dima:'home'});
+    return emptyDemo ? [invitedGame] : [hostGame, completed, invitedGame];
+  }
+
+  let games = getLocal(storageKey, initialGames());
+  let viewer = query.has('invite') || query.has('startapp') || query.has('tgWebAppStartParam') ? 'guest' : 'home';
+  let snowEnabled = getLocal('santa-snow', true) !== false;
+  let page = {name:'home',top:0};
+  let trail = [];
+  let modalState = null;
+  let handledResults = new Set(getLocal('santa-seen-results', []));
+  let revision = 0;
+  const copyResets = new WeakMap();
+  const currentGame = () => games.find(game => game.id === page.id);
+  const identity = game => game.id === 'invited' ? 'guest' : viewer;
+  const hasMember = (game, id = identity(game)) => game.members.some(member => member.id === id);
+  const canManage = game => game.owner === viewer;
+  const findCode = code => games.find(game => game.code === code);
+  function userName(game) {
+    if (telegramName) return telegramName;
+    if (game?.id === 'invited') return 'Лена';
+    if (viewer === 'home') return 'Аня';
+    return game?.members.some(member => member.name === 'Лена') ? 'Саша' : 'Лена';
+  }
+  const freshDraft = game => ({name:userName(game), title:'', date, budget:'1500', custom:'', participates:true,
+    want:[],avoid:[],wishWant:'',wishAvoid:'',errors:{},busy:false});
+  const save = () => putLocal(storageKey, games);
+  const formatMoney = amount => amount === null ? 'Без лимита' : `${money.format(amount)} ₽`;
+  const formatDate = value => new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(`${value}T12:00:00Z`));
+  function countLabel(count) {
+    const tens = count % 100;
+    const units = count % 10;
+    const noun = tens >= 11 && tens <= 19 ? 'участников' : units === 1 ? 'участник' : units >= 2 && units <= 4 ? 'участника' : 'участников';
+    return `${count} ${noun}`;
+  }
+  function status(game) {
+    if (game.assignment) return 'Жеребьёвка проведена';
+    return canManage(game) ? 'Собираем участников' : 'Ждём жеребьёвку';
+  }
+  function say(message) { announce.textContent = message; }
+  function applySnow() {
+    app.dataset.snow = snowEnabled ? 'on' : 'off';
+    const control = node('#snow-toggle');
+    if (!control) return;
+    control.setAttribute('aria-pressed', String(snowEnabled));
+    control.title = snowEnabled ? 'Выключить снег' : 'Включить снег';
+    control.innerHTML = icon(snowEnabled ? 'snow' : 'snowOff');
+  }
+  function applyViewport() {
+    document.documentElement.style.setProperty('--app-height', `${window.visualViewport?.height || window.innerHeight}px`);
+    const safeTop = (telegram?.safeAreaInset?.top || 0) + (telegram?.contentSafeAreaInset?.top || 0);
+    const safeBottom = (telegram?.safeAreaInset?.bottom || 0) + (telegram?.contentSafeAreaInset?.bottom || 0);
+    document.documentElement.style.setProperty('--tg-safe-top', `${safeTop}px`);
+    document.documentElement.style.setProperty('--tg-safe-bottom', `${safeBottom}px`);
+  }
+  function go(name, extra = {}, replace = false) {
+    if (!replace) trail.push({...page, top:scroller.scrollTop, focus:document.activeElement?.id});
+    page = {name,top:0,...extra};
+    revision++;
+    render();
+  }
+  function back() {
+    if (dialog.open) { dialog.close(); return; }
+    if (!trail.length && page.name === 'home') return;
+    const previous = trail.pop() || {name:'home',top:0};
+    if (page.name === 'game' && previous.name !== 'game' && previous.name !== 'home') {
+      while (trail.length && trail.at(-1).name !== 'home') trail.pop();
+      page = trail.pop() || {name:'home',top:0};
+    } else page = previous;
+    revision++;
+    render();
+  }
+  function nav() {
+    return `
+      ${page.name === 'home' ? '' : `<button type="button" class="back" data-act="back">${icon('left')}Назад</button>`}
+      <div class="brand">${icon('gift')} Тайный Дед Мороз</div>
+      <div class="top-end">
+        <button type="button" class="icon-btn" data-act="snow" id="snow-toggle" aria-label="Снег"></button>
+        ${page.name === 'home' ? `<button type="button" class="icon-btn" data-act="help" id="help" title="Как играть" aria-label="Как играть">${icon('help')}</button>` : ''}
+      </div>`;
+  }
+  function button(label, act, style = 'primary', graphic = '', attrs = '') {
+    return `<button type="button" class="btn ${style}" data-act="${act}" ${attrs}>${graphic ? icon(graphic) : ''}${label}</button>`;
+  }
+  function busyLabel(label) { return `<span class="spinner" aria-hidden="true"></span>${label}`; }
+  function metadata(game) {
+    return `<div class="meta">
+      <div class="meta-item">${icon('wallet')}<div class="od-field"><small>Бюджет подарка</small><strong class="od-nowrap">${formatMoney(game.budget)}</strong></div></div>
+      <div class="meta-item">${icon('calendar')}<div class="od-field"><small>Дата обмена</small><strong class="od-nowrap">${formatDate(game.date)}</strong></div></div>
+    </div>`;
+  }
+  function heading(game, state = '') {
+    return `<div class="heading"><h1 id="page-title" tabindex="-1">${escape(game.name)}</h1>${metadata(game)}
+      ${state ? `<p class="status${game.assignment ? ' complete' : ''}">${state}</p>` : ''}</div>`;
+  }
+  function outsideLink() {
+    return `<a class="btn outline" href="https://t.me/" target="_blank" rel="noopener">${telegramIcon('open')} Открыть в Telegram</a>`;
+  }
+  function home() {
+    const ownGames = games.filter(game => canManage(game) || hasMember(game));
+    const label = ownGames.length === 1 ? '1 игра' : ownGames.length >= 2 && ownGames.length <= 4 ? `${ownGames.length} игры` : `${ownGames.length} игр`;
+    return `<div class="home-heading"><h1 id="page-title" tabindex="-1">Мои игры</h1>
+      ${ownGames.length ? `<span class="game-total">${label}</span>` : ''}</div>
+      <div class="actions home-actions">
+        <button type="button" class="create-hero" data-act="create" id="new-game">
+          <span class="hero-art" aria-hidden="true">
+            ${tagSnow([
+              [8,20,20,-12,28,-15],
+              [18,37,8,14,16,42],
+              [28,23,12,17,-32,10],
+              [41,16,16,10,33,12],
+              [52,46,19,-9,-18,35],
+              [65,12,9,24,16,-39],
+              [92,17,17,9,35,-14]
+            ])}
+            <span class="hero-tag">
+              <span class="tag-loop hero-loop"></span>
+              <span class="hero-tag-paper"></span>
+              <span class="hero-tag-eye"></span>
+              ${icon('gift')}
+              <span class="tag-loop hero-loop front"></span>
+            </span>
+          </span>
+          <span class="create-label"><span class="round">${icon('plus')}</span><strong>Создать игру</strong></span>
+        </button>
+        ${button('Войти по коду','code','outline','key','id="open-code"')}
+      </div>
+      ${ownGames.length ? `<ul class="game-list" aria-label="Игры">${ownGames.map(game => `<li>
+        <button type="button" class="game-row" data-act="game" data-id="${escape(game.id)}" id="open-${escape(game.id)}">
+          <span class="tile-icon ${game.assignment ? 'alt' : ''}">${icon(game.assignment ? 'gift' : 'tag')}</span>
+          <span class="od-field"><span class="game-name">${escape(game.name)}</span><span class="game-state">${status(game)}</span>
+            <span class="row-meta">${formatMoney(game.budget)} · ${formatDate(game.date)}${canManage(game) ? ' · Ты организатор' : ''}</span></span>
+          ${icon('right')}
+        </button></li>`).join('')}</ul>` : '<p class="empty">Пока нет игр</p>'}
+      ${telegram ? '' : `<footer class="home-footer">${outsideLink()}</footer>`}`;
+  }
+  function help() {
+    return `<h1 id="page-title" tabindex="-1">Как играть</h1>
+      <p class="intro">Каждый участник дарит подарок одному человеку и получает подарок от другого.</p>
+      <ol class="steps">
+        <li><div><h3>Создай игру</h3><p class="muted">Укажи название, бюджет и день вручения подарков. Включи «Я участвую», если хочешь участвовать в обмене. Свои пожелания можно добавить сразу.</p></div></li>
+        <li><div><h3>Пригласи друзей</h3><p class="muted">Отправь ссылку или шестизначный код. Друзья откроют игру по ссылке или введут код через «Войти по коду». При вступлении можно добавить пожелания.</p></div></li>
+        <li><div><h3>Проведи жеребьёвку</h3><p class="muted">Когда все, кого ты ждёшь, вступят, нажми «Распределить подарки» и подтверди. Нужно минимум три участника. Игра назначит каждому получателя и закроет вступление.</p></div></li>
+        <li><div><h3>Открой результат</h3><p class="muted">После жеребьёвки открой игру. В карточке сразу видно, кому ты даришь подарок. Если получатель оставил пожелания, они будут под его именем.</p></div></li>
+      </ol>`;
+  }
+  function inputField(id,label,value,options = '',helper = '') {
+    return `<div class="field">
+      <label for="${id}">${label}</label>
+      <input id="${id}" data-draft="${id}" value="${escape(value)}" aria-describedby="${id}-message" ${options}>
+      <div id="${id}-message">
+        ${helper ? `<p class="helper">${helper}</p>` : ''}
+        <p id="${id}-error" class="error" hidden></p>
+      </div>
+    </div>`;
+  }
+  function wishRows(list, kind) {
+    return list.map((item,index) => `<li><span>${escape(item)}</span>
+      <button type="button" class="icon-btn" data-act="remove-wish" data-kind="${kind}" data-index="${index}" aria-label="Удалить: ${escape(item)}">${icon('close')}</button></li>`).join('');
+  }
+  function wishEditor(draft, kind, title) {
+    const id = kind === 'want' ? 'wishWant' : 'wishAvoid';
+    const list = draft[kind];
+    return `<section class="wish-editor" data-wishes="${kind}">
+      <div class="wish-head"><h3>${title}</h3><small data-count>${list.length} из 10</small></div>
+      <p class="helper" data-empty ${list.length ? 'hidden' : ''}>Пока ничего не добавлено.</p>
+      <ul class="wish-list" data-items>${wishRows(list,kind)}</ul>
+      <div class="wish-add" ${list.length >= 10 ? 'hidden' : ''}>
+        <div class="field"><label class="visually-hidden" for="${id}">${title} — новый пункт</label>
+        <input id="${id}" data-draft="${id}" maxlength="120" value="${escape(draft[id])}" placeholder="Добавь пожелание" aria-describedby="${id}-error"></div>
+        ${button('Добавить','add-wish','outline','',`data-kind="${kind}"`)}
+      </div>
+      <p class="error" id="${id}-error" hidden>Введи пожелание.</p>
+      <p class="helper" data-limit tabindex="-1" ${list.length < 10 ? 'hidden' : ''}>Добавлено 10 пунктов. Удали один, чтобы добавить новый.</p>
+    </section>`;
+  }
+  function personal(draft, hidden = false) {
+    return `<div class="person-form" id="personal" ${hidden ? 'hidden' : ''}>
+      ${inputField('name','Твоё имя',draft.name,'autocomplete="name" maxlength="80" required')}
+      ${wishEditor(draft,'want','Хочу получить')}
+      ${wishEditor(draft,'avoid','Не хочу получить')}
+    </div>`;
+  }
+  function create() {
+    const draft = page.draft;
+    const choices = [['1000','1 000 ₽'],['1500','1 500 ₽'],['2000','2 000 ₽'],['custom','Своя сумма'],['none','Без лимита']];
+    return `<div class="heading"><h1 id="page-title" tabindex="-1">Создать игру</h1></div>
+      <form class="form" novalidate>
+        <p class="error" id="form-error" tabindex="-1" hidden></p>
+        ${inputField('title','Название игры',draft.title,'maxlength="80" placeholder="Например, Семейный обмен" required')}
+        <fieldset><legend>Бюджет подарка</legend><div class="choices">
+        ${choices.map(([value,label]) => `<label class="choice"><input type="radio" name="budget" value="${value}" ${draft.budget === value ? 'checked' : ''}>${label}</label>`).join('')}
+        </div><div class="custom" id="custom-box" ${draft.budget === 'custom' ? '' : 'hidden'}>
+          ${inputField('custom','Сумма в рублях',draft.custom,'inputmode="numeric" maxlength="6" placeholder="1 500"')}
+        </div></fieldset>
+        ${inputField('date','Дата обмена',draft.date,'type="date" required','День вручения подарков.')}
+        <label class="switch-line" for="participates">Я участвую<input id="participates" class="switch" type="checkbox" role="switch" ${draft.participates ? 'checked' : ''}></label>
+        ${personal(draft,!draft.participates)}
+        <div class="actions">${button(draft.busy ? busyLabel('Создаём игру…') : 'Создать игру','submit','primary','',draft.busy ? 'disabled' : '')}
+        ${button('Отменить','back','text')}</div>
+      </form>`;
+  }
+  function codeEntry() {
+    return `<h1 id="page-title" tabindex="-1">Войти по коду</h1>
+      <p class="intro">Код можно найти в приглашении организатора.</p>
+      <form class="form" novalidate>
+        ${inputField('code','Шестизначный код',page.draft.code,'inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required')}
+        <div class="actions">${button(page.draft.busy ? busyLabel('Ищем игру…') : 'Найти игру','submit','primary','',page.draft.busy ? 'disabled' : '')}</div>
+      </form>`;
+  }
+  function entry(game, direct = false) {
+    if (!game) return go('missing',{},direct);
+    if (hasMember(game) || canManage(game)) return go('game',{id:game.id},direct);
+    if (game.assignment) return go('closed',{id:game.id},direct);
+    go('join',{id:game.id,draft:freshDraft(game)},direct);
+  }
+  function join(game, self = false) {
+    return `${heading(game)}
+      <form class="form" novalidate>
+        <p class="error" id="form-error" tabindex="-1" hidden></p>
+        ${personal(page.draft)}
+        <div class="actions">${button(page.draft.busy ? busyLabel('Вступаем…') : self ? 'Участвовать' : 'Вступить','submit','primary','',page.draft.busy ? 'disabled' : '')}</div>
+      </form>`;
+  }
+  function people(game) {
+    return game.members.length ? `<ul class="people">${game.members.map(member => `<li class="person">
+      <span class="avatar" aria-hidden="true">${escape(Array.from(member.name)[0]?.toLocaleUpperCase('ru') || '·')}</span>
+      <span class="person-name">${escape(member.name)}</span>${member.id === identity(game) ? '<small>Это ты</small>' : ''}
+    </li>`).join('')}</ul>` : '<p class="remark">Пока никто не вступил.</p>';
+  }
+  function members(game) {
+    return `<section class="section" aria-label="Список участников">
+      <div class="section-head"><h2>Участники</h2><small>${game.members.length}</small></div>
+      ${people(game)}</section>`;
+  }
+  function gameTag(title, value, variant, first = false) {
+    const isCode = variant === 'code';
+    const snow = isCode ? [
+      [63,17,11,12,34,-8],
+      [73,11,8,-14,-32,19],
+      [83,22,14,23,20,-37],
+      [93,14,10,11,-18,27],
+      [75,87,9,16,30,19],
+      [93,89,12,-9,-22,35]
+    ] : [
+      [66,19,16,12,34,-8],
+      [76,12,8,-14,-32,19],
+      [83,22,12,23,20,-37],
+      [93,24,22,11,-18,27],
+      [84,53,14,17,40,-12],
+      [92,73,11,-9,-22,35],
+      [74,76,8,16,30,19]
+    ];
+    const artwork = `
+      <span class="tag-loop game-tag-loop" aria-hidden="true"></span>
+      <span class="game-tag-paper" aria-hidden="true"></span>
+      <span class="game-tag-eye" aria-hidden="true"></span>
+      <span class="tag-loop game-tag-loop front" aria-hidden="true"></span>
+      ${tagSnow(snow)}`;
+    if (isCode) {
+      const code = String(value);
+      const groupedCode = `${code.slice(0,3)}\u2009${code.slice(3)}`;
+      const copyLabel = `Скопировать код приглашения ${Array.from(code).join(' ')}`;
+      return `<button type="button" class="game-tag code-tag" data-act="copy" aria-label="${escape(copyLabel)}">
+        ${artwork}
+        <span class="od-field">
+          <span class="kicker">${title}</span>
+          <strong class="game-tag-value od-nowrap">${escape(groupedCode)}</strong>
+        </span>
+        <span class="code-copy-action">
+          ${icon('copy')}
+          <span data-copy-label>Скопировать</span>
+        </span>
+      </button>`;
+    }
+    return `<div class="game-tag result-tag${first ? ' first' : ''}">
+      ${artwork}
+      <h2 class="kicker">${title}</h2>
+      <strong class="game-tag-value recipient">${escape(value)}</strong>
+    </div>`;
+  }
+  function invitationTag(game) {
+    return `<div class="invite-tag">
+      ${gameTag('Код приглашения',game.code,'code')}
+    </div>`;
+  }
+  function controls(game) {
+    const host = canManage(game);
+    const ready = host && game.members.length >= 3;
+    return `<div class="game-actions">
+      <div class="actions">
+        ${ready ? button('Распределить подарки','confirm','primary','gift','id="draw"') : ''}
+        ${button('Поделиться приглашением','share',ready || !host ? 'outline' : 'primary','share','id="share"')}
+      </div>
+      ${host ? invitationTag(game) : ''}
+      ${host && !hasMember(game) ? `<div class="actions inline-invite">${button('Я тоже участвую','self','text','','id="self"')}</div>` : ''}
+      ${host && !ready ? '<p class="remark">Для жеребьёвки нужно минимум три человека</p>' : ''}
+      <p class="error" id="game-error" aria-live="polite" hidden></p>
+    </div>`;
+  }
+  function result(game) {
+    const member = game.members.find(person => person.id === game.assignment[identity(game)]);
+    if (!member) return '';
+    const key = `${game.id}:${identity(game)}`;
+    const first = !handledResults.has(key);
+    handledResults.add(key);
+    if (first) putLocal('santa-seen-results',[...handledResults]);
+    const lists = [[member.want,'Хочет получить'],[member.avoid,'Не хочет получить']];
+    return `<section aria-label="Личный результат">
+      ${gameTag('Твой получатель',member.name,'result',first)}
+      <div class="result-wishes">${lists.some(([items]) => items.length) ? lists.filter(([items]) => items.length).map(([items,title]) =>
+        `<div><h3>${title}</h3><ul class="result-list">${items.map(item => `<li>${escape(item)}</li>`).join('')}</ul></div>`
+      ).join('') : '<p class="muted">Пожеланий пока нет</p>'}</div>
+    </section>`;
+  }
+  function gameScreen(game) {
+    if (game.assignment) return `${heading(game,status(game))}${result(game)}${members(game)}`;
+    const content = canManage(game) ? `${controls(game)}${members(game)}` : `${members(game)}${controls(game)}`;
+    return `${heading(game,status(game))}<div id="game-live">${content}</div>`;
+  }
+  function notice(title,text,action = '') {
+    return `<h1 id="page-title" tabindex="-1">${title}</h1><p class="intro">${text}</p>${action}`;
+  }
+  function pageContent() {
+    const game = currentGame();
+    switch (page.name) {
+      case 'home': return home();
+      case 'help': return help();
+      case 'create': return create();
+      case 'code': return codeEntry();
+      case 'join': return join(game);
+      case 'self': return join(game,true);
+      case 'game': return gameScreen(game);
+      case 'closed': return `${heading(game,'Вступление закрыто')}<p class="intro">Организатор уже распределил подарки.</p>${button('К моим играм','home')}`;
+      case 'outside': return notice('Тайный Дед Мороз','Открой мини-приложение из чата с ботом или по ссылке-приглашению.',outsideLink());
+      default: return notice('Игра не найдена','Попроси организатора прислать новое приглашение.',button('Войти по коду','code'));
+    }
+  }
+  function render() {
+    header.innerHTML = nav();
+    scroller.innerHTML = pageContent();
+    if (page.draft?.errors) {
+      for (const [id,message] of Object.entries(page.draft.errors)) showError(id,message);
+    }
+    scroller.scrollTop = page.top || 0;
+    (page.focus ? document.getElementById(page.focus) || node('#page-title') : node('#page-title'))?.focus({preventScroll:true});
+    applySnow();
+    if (page.name === 'home') telegram?.BackButton?.hide();
+    else telegram?.BackButton?.show();
+  }
+  function refreshGame() {
+    const game = currentGame();
+    if (!game || page.name !== 'game') return;
+    const live = node('#game-live');
+    if (!live || game.assignment) {
+      page.top = 0;
+      render();
+      if (game.assignment) say('Жеребьёвка проведена');
+      return;
+    }
+    const active = document.activeElement;
+    const focusedId = active?.id;
+    const action = active?.dataset.act;
+    live.innerHTML = canManage(game) ? `${controls(game)}${members(game)}` : `${members(game)}${controls(game)}`;
+    if (live.contains(document.activeElement) || dialog.open || !action) return;
+    (focusedId ? document.getElementById(focusedId) : node(`[data-act="${action}"]`,live))?.focus({preventScroll:true});
+  }
+  function showError(id,message = '') {
+    const error = document.getElementById(`${id}-error`);
+    const input = document.getElementById(id);
+    if (error) {
+      error.textContent = message;
+      error.hidden = !message;
+    }
+    if (input) {
+      if (message) input.setAttribute('aria-invalid','true');
+      else input.removeAttribute('aria-invalid');
+    }
+    if (page.draft?.errors) {
+      if (message) page.draft.errors[id] = message;
+      else delete page.draft.errors[id];
+    }
+  }
+  function validate(id) {
+    const draft = page.draft;
+    if (id === 'title' && !draft.title.trim()) return 'Введи название игры.';
+    if (id === 'date' && !draft.date) return 'Выбери дату обмена.';
+    if (id === 'custom' && draft.budget === 'custom' && !/^[1-9]\d{0,5}$/.test(draft.custom.replace(/\s/g,''))) return 'Введи сумму от 1 до 999 999 ₽.';
+    if (id === 'name' && !draft.name.trim()) return 'Введи своё имя.';
+    if (id === 'code' && !/^\d{6}$/.test(draft.code)) return 'Введи все шесть цифр.';
+    return '';
+  }
+  function updateWish(kind, focusIndex) {
+    const draft = page.draft;
+    const area = node(`[data-wishes="${kind}"]`);
+    const list = draft[kind];
+    const id = kind === 'want' ? 'wishWant' : 'wishAvoid';
+    const input = document.getElementById(id);
+    node('[data-items]',area).innerHTML = wishRows(list,kind);
+    node('[data-count]',area).textContent = `${list.length} из 10`;
+    node('[data-empty]',area).hidden = list.length > 0;
+    node('.wish-add',area).hidden = list.length >= 10;
+    const limit = node('[data-limit]',area);
+    limit.hidden = list.length < 10;
+    input.value = draft[id];
+    showError(id);
+    const focusTarget = list.length >= 10 ? limit : focusIndex === undefined || !list.length ?
+      input : node(`[data-index="${Math.min(focusIndex,list.length-1)}"]`,area);
+    focusTarget?.focus({preventScroll:true});
+  }
+  function addWish(kind) {
+    const draft = page.draft;
+    const id = kind === 'want' ? 'wishWant' : 'wishAvoid';
+    const value = draft[id].trim();
+    if (draft[kind].length >= 10) return;
+    if (!value) {
+      showError(id,'Введи пожелание.');
+      document.getElementById(id).focus();
+      return;
+    }
+    draft[kind].push(value);
+    draft[id] = '';
+    updateWish(kind);
+    say(`Пункт добавлен. ${draft[kind].length} из 10.`);
+  }
+  function toggleBusy(draft, busy, label) {
+    draft.busy = busy;
+    const control = node('[data-act="submit"]');
+    if (!control) return;
+    control.disabled = busy;
+    control.innerHTML = busy ? busyLabel(label) : label;
+    control.setAttribute('aria-busy',String(busy));
+  }
+  function newCode() {
+    let candidate;
+    do candidate = String(Math.floor(100000 + Math.random()*900000));
+    while (findCode(candidate));
+    return candidate;
+  }
+  function commitCreate(draft) {
+    const code = newCode();
+    const members = draft.participates ? [person(viewer,draft.name.trim(),draft.want,draft.avoid)] : [];
+    const budget = draft.budget === 'none' ? null : Number(draft.budget === 'custom' ? draft.custom.replace(/\s/g,'') : draft.budget);
+    const game = {id:`game-${code}`,code,name:draft.title.trim(),date:draft.date,budget,owner:viewer,members,assignment:null,activityAt:0,drawAt:0,simulate:true};
+    games.unshift(game);
+    save();
+    go('game',{id:game.id},true);
+  }
+  function commitJoin(game,draft) {
+    if (hasMember(game)) return go('game',{id:game.id},true);
+    if (game.assignment) return go('closed',{id:game.id},true);
+    game.members.push(person(identity(game),draft.name.trim(),draft.want,draft.avoid));
+    if (game.id === 'invited' && game.members.length >= 3) game.drawAt = Date.now()+10000;
+    save();
+    go('game',{id:game.id},true);
+  }
+  function submit() {
+    const draft = page.draft;
+    if (!draft || draft.busy) return;
+    const mode = page.name;
+    const fields = mode === 'code' ? ['code'] : mode === 'create' ?
+      ['title','date',...(draft.budget === 'custom' ? ['custom'] : []),...(draft.participates ? ['name'] : [])] : ['name'];
+    const errors = fields.filter(id => {
+      const message = validate(id);
+      showError(id,message);
+      return message;
+    });
+    const summary = node('#form-error');
+    if (summary) {
+      summary.hidden = errors.length < 2;
+      if (errors.length > 1) {
+        const labels = {title:'Название игры', date:'Дата обмена', custom:'Сумма в рублях', name:'Твоё имя'};
+        summary.innerHTML = `Проверь поля: ${errors.map(id => `<a href="#${id}" data-act="field" data-id="${id}">${labels[id]}</a>`).join(', ')}.`;
+      }
+    }
+    if (errors.length) {
+      document.getElementById(errors[0]).focus();
+      return;
+    }
+    const ticket = revision;
+    const submitted = structuredClone(draft);
+    toggleBusy(draft,true,mode === 'code' ? 'Ищем игру…' : mode === 'create' ? 'Создаём игру…' : 'Вступаем…');
+    setTimeout(() => {
+      if (ticket !== revision) { draft.busy = false; return; }
+      if (mode === 'code') {
+        toggleBusy(draft,false,'Найти игру');
+        if (draft.code !== submitted.code) return;
+        const found = findCode(submitted.code);
+        if (!found) {
+          showError('code','Игра не найдена. Проверь код и попробуй снова.');
+          node('#code').focus();
+          return;
+        }
+        entry(found);
+      } else if (mode === 'create') {
+        commitCreate(submitted);
+      } else {
+        commitJoin(currentGame(),submitted);
+      }
+    },475);
+  }
+  function invitationURL(game) {
+    const url = new URL(location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('invite',game.code);
+    if (emptyDemo) url.searchParams.set('games','empty');
+    return url.href;
+  }
+  function showModal(content, state, trigger) {
+    modalState = {...state,triggerId:trigger?.id || '', triggerAction:trigger?.dataset.act};
+    dialog.innerHTML = content;
+    dialog.showModal();
+  }
+  function share(game,trigger) {
+    const url = invitationURL(game);
+    if (game.simulate && !game.activityAt && !game.assignment) {
+      game.activityAt = Date.now();
+      save();
+    }
+    const message = `Вступай в игру «${game.name}». Код приглашения: ${game.code}.`;
+    const target = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(message)}`;
+    showModal(`
+      <h2 id="modal-title">Приглашение</h2>
+      <p class="muted small">Отправь ссылку или код тем, кого ждёшь в игре.</p>
+      ${invitationTag(game)}
+      <div class="actions">
+        <a class="btn primary" href="${escape(target)}" target="_blank" rel="noopener">${telegramIcon('share')}Отправить в Telegram</a>
+        ${button('Скопировать ссылку','copy-link','outline','copy')}
+        <a class="btn text" href="${escape(url)}" target="_blank" rel="noopener">Открыть приглашение</a>
+        ${button('Закрыть','close','text')}
+      </div>
+      <p class="error" id="share-error" hidden></p>`,{kind:'share',gameId:game.id},trigger);
+    dialog.dataset.url = url;
+  }
+  function signature(game) { return game.members.map(member => member.id).sort().join('|'); }
+  function confirmContent(game, changed = false) {
+    return `<h2 id="modal-title">Распределить подарки?</h2>
+      <p>Распределить подарки между ${game.members.length} участниками и закрыть вступление?</p>
+      ${changed ? `<p class="error" role="status">Состав изменился. Проверь список и подтверди заново.</p>${people(game)}` : ''}
+      <div class="actions">
+        ${button('Распределить','draw','primary','',`id="confirm-draw" ${game.members.length < 3 ? 'disabled' : ''}`)}
+        ${button('Отмена','close','text','', 'autofocus')}
+      </div>`;
+  }
+  function confirm(game,trigger) {
+    if (!canManage(game) || game.assignment || game.members.length < 3) return;
+    showModal(confirmContent(game),{kind:'draw',gameId:game.id,signature:signature(game)},trigger);
+  }
+  function shuffle(list) {
+    const result = [...list];
+    for (let i=result.length-1;i>0;i--) {
+      const j = Math.floor(Math.random()*(i+1));
+      [result[i],result[j]] = [result[j],result[i]];
+    }
+    return result;
+  }
+  function distribute(game, preferredGiver) {
+    const ids = game.members.map(member => member.id);
+    const fixedPair = preferredGiver !== 'vera' && ids.includes(preferredGiver) && ids.includes('vera');
+    const order = fixedPair ? [preferredGiver,'vera',...shuffle(ids.filter(id => id !== preferredGiver && id !== 'vera'))] : shuffle(ids);
+    game.assignment = Object.fromEntries(order.map((id,index) => [id,order[(index+1)%order.length]]));
+    game.drawAt = 0;
+  }
+  function executeDraw() {
+    const game = currentGame();
+    if (!game || !modalState || !canManage(game) || game.assignment || game.members.length < 3) return;
+    if (modalState.signature !== signature(game)) {
+      modalState.signature = signature(game);
+      dialog.innerHTML = confirmContent(game,true);
+      node('#confirm-draw',dialog)?.focus();
+      return;
+    }
+    const confirmation = modalState;
+    const confirmedSignature = confirmation.signature;
+    const button = node('#confirm-draw',dialog);
+    button.disabled = true;
+    button.innerHTML = busyLabel('Распределяем…');
+    setTimeout(() => {
+      if (!dialog.open || modalState !== confirmation || game.assignment) return;
+      if (confirmedSignature !== modalState.signature) return;
+      if (confirmedSignature !== signature(game) || game.members.length < 3) {
+        modalState.signature = signature(game);
+        dialog.innerHTML = confirmContent(game,true);
+        return;
+      }
+      distribute(game,canManage(game) && hasMember(game) ? viewer : '');
+      save();
+      modalState.success = true;
+      dialog.close();
+      refreshGame();
+    },500);
+  }
+  async function copy(value, target) {
+    const message = target.closest('dialog') ? node('#share-error',dialog) : node('#game-error');
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else {
+        const input = document.createElement('textarea');
+        input.value = value;
+        input.className = 'visually-hidden';
+        (target.closest('dialog') || app).append(input);
+        input.select();
+        const copied = document.execCommand('copy');
+        input.remove();
+        if (!copied) throw new Error('clipboard');
+      }
+      if (message) message.hidden = true;
+      const feedback = node('[data-copy-label]',target) || target;
+      const previous = copyResets.get(target);
+      const label = previous?.label ?? feedback.innerHTML;
+      feedback.textContent = 'Скопировано';
+      say('Скопировано');
+      clearTimeout(previous?.timer);
+      const timer = setTimeout(() => {
+        feedback.innerHTML = label;
+        copyResets.delete(target);
+      },1350);
+      copyResets.set(target,{label,timer});
+    } catch {
+      if (!message) return;
+      message.hidden = false;
+      message.textContent = `Не удалось скопировать. ${value}`;
+      message.classList.add('invite-link');
+    }
+  }
+  function onClick(event) {
+    const target = event.target.closest('[data-act]');
+    if (!target || target.disabled) return;
+    const game = currentGame();
+    const kind = target.dataset.kind;
+    switch (target.dataset.act) {
+      case 'home': trail=[]; go('home',{},true); break;
+      case 'back': back(); break;
+      case 'close': dialog.close(); break;
+      case 'help': go('help'); break;
+      case 'snow':
+        snowEnabled = !snowEnabled;
+        putLocal('santa-snow',snowEnabled);
+        applySnow();
+        break;
+      case 'create': go('create',{draft:freshDraft()}); break;
+      case 'code': go('code',{draft:{code:'',errors:{},busy:false}}); break;
+      case 'game': go('game',{id:target.dataset.id}); break;
+      case 'self': go('self',{id:game.id,draft:freshDraft(game)}); break;
+      case 'submit': submit(); break;
+      case 'add-wish': addWish(kind); break;
+      case 'remove-wish':
+        page.draft[kind].splice(Number(target.dataset.index),1);
+        updateWish(kind,Number(target.dataset.index));
+        say(`Пункт удалён. ${page.draft[kind].length} из 10.`);
+        break;
+      case 'share': if (!game.assignment) share(game,target); break;
+      case 'copy': copy(game.code,target); break;
+      case 'copy-link': copy(dialog.dataset.url,target); break;
+      case 'confirm': confirm(game,target); break;
+      case 'draw': executeDraw(); break;
+      case 'field': event.preventDefault(); document.getElementById(target.dataset.id)?.focus(); break;
+    }
+  }
+  function refreshModal() {
+    if (!modalState || !dialog.open) return;
+    const game = currentGame();
+    if (!game || game.assignment) {
+      dialog.close();
+      return;
+    }
+    if (modalState.kind !== 'draw' || modalState.signature === signature(game)) return;
+    modalState.signature = signature(game);
+    dialog.innerHTML = confirmContent(game,true);
+    node('#confirm-draw',dialog)?.focus();
+  }
+  function tick() {
+    const now = Date.now();
+    const activeGame = currentGame();
+    let changed = false;
+    let visibleChanged = false;
+    for (const game of games) {
+      if (game.assignment) continue;
+      let updated = false;
+      if (game.activityAt) {
+        const waiting = [person('anya','Аня'),...peers];
+        const interval = [950,2100,3900,6400,8700];
+        waiting.forEach((member,index) => {
+          if (game.members.length >= 5 || now < game.activityAt + interval[index]) return;
+          if (game.members.some(existing => existing.id === member.id || existing.name.toLocaleLowerCase('ru') === member.name.toLocaleLowerCase('ru'))) return;
+          game.members.push(structuredClone(member));
+          updated = true;
+        });
+      }
+      if (game.drawAt && now >= game.drawAt && game.members.length >= 3) {
+        distribute(game, 'guest');
+        updated = true;
+      }
+      if (updated) {
+        changed = true;
+        if (game === activeGame) visibleChanged = true;
+      }
+    }
+    if (!changed) return;
+    save();
+    if (visibleChanged) {
+      refreshModal();
+      refreshGame();
+    } else if (page.name === 'home') {
+      const top = scroller.scrollTop;
+      render();
+      scroller.scrollTop = top;
+    }
+  }
+  function observeStorage(event) {
+    if (event.key !== storageKey || !event.newValue) return;
+    try {
+      const updated = JSON.parse(event.newValue);
+      if (!Array.isArray(updated)) return;
+      const activeId = page.id;
+      const previous = games.find(game => game.id === activeId);
+      const incoming = updated.find(game => game.id === activeId);
+      games = updated;
+      if (page.name === 'home') {
+        page.top = scroller.scrollTop;
+        render();
+      } else if (previous && incoming && (signature(previous) !== signature(incoming) || Boolean(previous.assignment) !== Boolean(incoming.assignment))) {
+        refreshModal();
+        refreshGame();
+      }
+    } catch {
+      // Ignore storage written outside this prototype.
+    }
+  }
+
+  app.addEventListener('click',onClick);
+  dialog.addEventListener('click',onClick);
+  dialog.addEventListener('close',() => {
+    const state = modalState;
+    modalState = null;
+    if (!state || state.success) return;
+    const trigger = (state.triggerId ? document.getElementById(state.triggerId) : null)
+      || (state.triggerAction ? node(`[data-act="${state.triggerAction}"]`) : null) || node('#page-title');
+    trigger?.focus({preventScroll:true});
+  });
+  app.addEventListener('input',event => {
+    const {target} = event;
+    const key = target.dataset.draft;
+    if (!page.draft || !key) return;
+    if (key === 'code') target.value = target.value.replace(/\D/g,'').slice(0,6);
+    page.draft[key] = target.value;
+    if (target.hasAttribute('aria-invalid')) showError(key);
+  });
+  app.addEventListener('change',event => {
+    const {target} = event;
+    if (page.name !== 'create') return;
+    if (target.name === 'budget') {
+      page.draft.budget = target.value;
+      node('#custom-box').hidden = target.value !== 'custom';
+      if (target.value !== 'custom') showError('custom');
+    }
+    if (target.id === 'participates') {
+      page.draft.participates = target.checked;
+      node('#personal').hidden = !target.checked;
+      if (!target.checked) showError('name');
+    }
+  });
+  app.addEventListener('focusout',event => {
+    const id = event.target.dataset.draft;
+    if (!page.draft || !id || page.draft.busy) return;
+    if (id === 'code' || id.startsWith('wish')) return;
+    showError(id,validate(id));
+  });
+  app.addEventListener('submit',event => { event.preventDefault(); submit(); });
+  app.addEventListener('keydown',event => {
+    if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT' || !event.target.dataset.draft) return;
+    event.preventDefault();
+    if (event.target.id === 'wishWant') addWish('want');
+    else if (event.target.id === 'wishAvoid') addWish('avoid');
+    else submit();
+  });
+  window.addEventListener('storage',observeStorage);
+  window.visualViewport?.addEventListener('resize',applyViewport);
+  telegram?.BackButton?.onClick(back);
+  telegram?.onEvent?.('safeAreaChanged',applyViewport);
+  telegram?.onEvent?.('contentSafeAreaChanged',applyViewport);
+  telegram?.ready?.();
+  applyViewport();
+  app.insertAdjacentHTML('afterbegin',snowfall());
+  const inviteCode = query.get('invite') || query.get('startapp') || query.get('tgWebAppStartParam') || telegram?.initDataUnsafe?.start_param;
+  if (query.get('outside') === '1' && !telegram) {
+    go('outside',{},true);
+  } else if (inviteCode) {
+    viewer = 'guest';
+    entry(findCode(inviteCode),true);
+  } else render();
+  setInterval(tick,400);
+})();
+</script>
+</body>
+</html>

@@ -12,6 +12,6 @@ export const join = (ctx: Context): void => {
 
   const userIdentifier = getUserIdentifier(ctx.from);
   logger.info('JOIN_GROUP', `Пользователь ${userIdentifier} начал процесс присоединения к группе`);
-  ctx.reply('Для присоединения к группе введите секретный код "Дед-Мороза" 🎅', getHomeButton());
+  ctx.reply('Для присоединения к группе введите секретный код "Дед Мороза" 🎅', getHomeButton());
   updateState(userId, { currentStep: 'joinExistingGroup' })
 };
