@@ -2,7 +2,7 @@ import { Server } from 'node:http';
 import { Agent } from 'node:https';
 import { SocksProxyAgent } from 'socks-proxy-agent';
 import mongoose from 'mongoose';
-import { Telegraf, Context, Telegram } from 'telegraf';
+import { Telegraf, Context, Markup, Telegram } from 'telegraf';
 import config from '../config/config';
 import { start } from '../handlers/start';
 import { indexes } from './games';
@@ -37,8 +37,16 @@ export async function run() {
   const db = mongoose.connection.db;
   if (!db) throw new Error('Нет подключения к MongoDB');
   console.log('MongoDB подключена. Старые игры:', await migrate(db, true));
+  const bot = new Telegraf(config.TG_TOKEN, proxyAgent ? { telegram: { agent: proxyAgent } } : {});
   let username = process.env.BOT_USERNAME || '';
-  const api = application(db, config.TG_TOKEN, () => username);
+  const api = application(db, config.TG_TOKEN, () => username, false, async (account, game) => {
+    if (!url) throw new Error('Адрес Mini App ещё не доступен');
+    const link = new URL(url);
+    link.searchParams.set('join', String(game.code));
+    await bot.telegram.sendMessage(account, `🎁 Жеребьёвка в игре «${game.name}» прошла!`, {
+      ...Markup.inlineKeyboard([Markup.button.webApp('Посмотреть, кому дарить', link.href)]),
+    });
+  });
   await listen(api, Number(process.env.PORT || 5174), process.env.HTTP_HOST || '127.0.0.1');
   const servers = [api];
   if (dev) {
@@ -49,7 +57,6 @@ export async function run() {
     await listen(preview, 5181, '127.0.0.1');
     servers.push(preview);
   }
-  const bot = new Telegraf(config.TG_TOKEN, proxyAgent ? { telegram: { agent: proxyAgent } } : {});
   const welcome = (ctx: Context, code?: string) => start(ctx, url, username, code);
   bot.start((ctx) => welcome(ctx, ctx.startPayload));
   bot.on('callback_query', async (ctx) => {

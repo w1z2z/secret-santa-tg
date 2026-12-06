@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { mongo } from 'mongoose';
 import { authenticate } from './auth';
-import { Actor, detail, Games, personal, Problem, summary } from './games';
+import { Actor, detail, Game, Games, personal, Problem, summary } from './games';
 
 const assets: Record<string, [string, string]> = {
   '/': ['index.html', 'text/html'],
@@ -29,9 +29,30 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
     throw new Problem(400, 'Некорректный запрос.');
   }
 }
-export function application(db: mongo.Db, token: string, username: () => string, demo = false) {
+export function application(
+  db: mongo.Db,
+  token: string,
+  username: () => string,
+  demo = false,
+  sendDrawNotice?: (account: number, game: Pick<Game, 'code' | 'name'>) => Promise<void>
+) {
   const games = new Games(db);
   const attempts = new Map<number, { count: number; until: number }>();
+  async function notifyParticipants(game: Game) {
+    if (demo || !sendDrawNotice) return;
+    const accounts = new Set(game.members.map((member) => member.account));
+    for (const account of accounts) {
+      if (account === null) continue;
+      try {
+        await sendDrawNotice(account, { code: game.code, name: game.name });
+      } catch (error) {
+        console.error(
+          'Не доставлено уведомление о жеребьёвке',
+          { game: game.code, error: error instanceof Error ? error.name : 'unknown' }
+        );
+      }
+    }
+  }
   function limit(id: number) {
     const now = Date.now();
     const old = attempts.get(id);
@@ -127,9 +148,12 @@ export function application(db: mongo.Db, token: string, username: () => string,
         else throw new Problem(405, 'Неверный метод.');
       } else if (req.method === 'POST' && action === 'join')
         json(detail(await games.join(code, actor, input.name, input), actor));
-      else if (req.method === 'POST' && action === 'draw')
-        json(detail(await games.draw(code, actor, input.count), actor));
-      else throw new Problem(405, 'Неверный метод.');
+      else if (req.method === 'POST' && action === 'draw') {
+        const game = await games.draw(code, actor, input.count, (drawn) => {
+          void notifyParticipants(drawn);
+        });
+        json(detail(game, actor));
+      } else throw new Problem(405, 'Неверный метод.');
     } catch (err) {
       if (!(err instanceof Problem))
         console.error('Ошибка API', err instanceof Error ? err.name : 'unknown');

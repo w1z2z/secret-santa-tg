@@ -20,6 +20,7 @@
   let info;
   let games = [];
   let polling = false;
+  let writeAccessRequested = false;
   const details = new Map();
 
   async function api(path, data) {
@@ -142,6 +143,12 @@
   let handledResults = new Set(getLocal('santa-seen-results', []));
   let revision = 0;
   const copyResets = new WeakMap();
+  const copyToast = document.createElement('p');
+  copyToast.className = 'copy-toast';
+  copyToast.hidden = true;
+  copyToast.setAttribute('aria-hidden', 'true');
+  document.body.append(copyToast);
+  let copyToastTimer;
   const currentGame = () => details.get(page.id);
   const hasMember = (game) => game.joined;
   const canManage = (game) => game.owner;
@@ -749,6 +756,16 @@
   function commitJoin(game, draft) {
     return api('games/' + game.code + '/join', { name: draft.name, ...wishPayload(draft) });
   }
+  function requestDrawNotifications() {
+    if (
+      local ||
+      writeAccessRequested ||
+      telegram?.initDataUnsafe?.user?.allows_write_to_pm ||
+      !telegram?.isVersionAtLeast?.('6.9')
+    ) return;
+    writeAccessRequested = true;
+    telegram.requestWriteAccess?.();
+  }
   async function submit() {
     const draft = page.draft;
     if (!draft || draft.busy) return;
@@ -809,6 +826,7 @@
       if (ticket === revision) {
         details.set(game.id, game);
         await openGame(game.id, true);
+        if (game.joined && game.phase === 'open') requestDrawNotifications();
       }
     } catch (error) {
       if (ticket !== revision) return;
@@ -933,31 +951,56 @@
       }
     }
   }
-  async function copy(value, target) {
-    const message = target.closest('dialog') ? node('#share-error', dialog) : node('#game-error');
-    try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
-      else {
-        const input = document.createElement('textarea');
-        input.value = value;
-        input.className = 'visually-hidden';
-        (target.closest('dialog') || app).append(input);
-        input.select();
-        const copied = document.execCommand('copy');
-        input.remove();
-        if (!copied) throw new Error('clipboard');
+  async function writeClipboard(value, container) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+        return;
+      } catch {
+        // Some Telegram clients expose the clipboard API but reject writes.
       }
+    }
+    const focused = document.activeElement;
+    const input = document.createElement('textarea');
+    input.value = value;
+    input.readOnly = true;
+    input.className = 'visually-hidden';
+    container.append(input);
+    try {
+      input.select();
+      input.setSelectionRange(0, value.length);
+      if (!document.execCommand('copy')) throw new Error('clipboard');
+    } finally {
+      input.remove();
+      focused?.focus({ preventScroll: true });
+    }
+  }
+  async function copy(value, target) {
+    const modal = target.closest('dialog');
+    const message = modal ? node('#share-error', modal) : node('#game-error');
+    const done = target.dataset.act === 'copy-link' ? 'Ссылка скопирована' : 'Код скопирован';
+    const feedbackDuration = 2400;
+    try {
+      await writeClipboard(value, modal || app);
       if (message) message.hidden = true;
       const feedback = node('[data-copy-label]', target) || target;
       const previous = copyResets.get(target);
       const label = previous?.label ?? feedback.innerHTML;
-      feedback.textContent = 'Скопировано';
-      say('Скопировано');
+      feedback.textContent = done;
+      target.dataset.copied = 'true';
+      say(done);
+      if (!modal) {
+        copyToast.textContent = done;
+        copyToast.hidden = false;
+        clearTimeout(copyToastTimer);
+        copyToastTimer = setTimeout(() => { copyToast.hidden = true; }, feedbackDuration);
+      }
       clearTimeout(previous?.timer);
       const timer = setTimeout(() => {
         feedback.innerHTML = label;
+        delete target.dataset.copied;
         copyResets.delete(target);
-      }, 1350);
+      }, feedbackDuration);
       copyResets.set(target, { label, timer });
     } catch {
       if (!message) return;
@@ -1169,13 +1212,19 @@
   app.insertAdjacentHTML('afterbegin', snowfall());
   async function init() {
     render();
-    info = await api('info');
     if (!local && !signed) {
+      info = await api('info');
       go('outside', {}, true);
       return;
     }
-    actor = await api('me');
-    games = (await api('games')).map(normalize);
+    const [appInfo, currentActor, availableGames] = await Promise.all([
+      api('info'),
+      api('me'),
+      api('games'),
+    ]);
+    info = appInfo;
+    actor = currentActor;
+    games = availableGames.map(normalize);
     const code =
       query.get('join') ||
       query.get('invite') ||

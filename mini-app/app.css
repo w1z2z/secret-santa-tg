@@ -915,8 +915,38 @@ small,
 }
 @media (hover: hover) {
   .code-tag:hover .game-tag-paper {
-    background: #2b5142;
+    background: #35654f;
   }
+  .code-tag:hover .code-copy-action {
+    color: #fff3d4;
+  }
+}
+.code-tag:active .game-tag-paper {
+  background: #172f25;
+}
+.code-tag[data-copied] .code-copy-action {
+  color: #f2cc89;
+  border-color: currentColor;
+}
+.btn[data-act='copy-link']:active,
+.btn[data-act='copy-link'][data-copied] {
+  background: var(--tint);
+  border-color: var(--pine);
+}
+.copy-toast {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: max(24px, calc(12px + env(safe-area-inset-bottom, 0px)), calc(12px + var(--tg-safe-bottom, 0px)));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--pine);
+  color: var(--on-pine);
+  font: 700 14px/1.3 var(--body);
+  white-space: nowrap;
+  pointer-events: none;
 }
 .game-tag.first {
   animation: tag-in var(--movement) ease-out both;

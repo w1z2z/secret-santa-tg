@@ -200,7 +200,7 @@ export class Games {
         : 'Набор участников завершён.'
     );
   }
-  async draw(code: number, actor: Actor, expectedCount?: unknown) {
+  async draw(code: number, actor: Actor, expectedCount?: unknown, onDraw?: (game: Game) => void) {
     const game = await this.get(code);
     if (game.owner !== actor.id) throw new Problem(403, 'Жеребьёвку проводит организатор.');
     if (game.phase === 'drawn') return game;
@@ -219,7 +219,10 @@ export class Games {
       { $set: { members, phase: 'drawn' }, $inc: { revision: 1 } },
       { returnDocument: 'after' }
     );
-    if (saved) return saved;
+    if (saved) {
+      onDraw?.(saved);
+      return saved;
+    }
     const latest = await this.get(code);
     if (latest.phase === 'drawn') return latest;
     throw new Problem(409, 'Состав изменился. Проверьте участников и повторите жеребьёвку.');

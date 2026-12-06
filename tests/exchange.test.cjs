@@ -81,7 +81,10 @@ test('MongoDB и HTTP: обмен, повторы, права, совмести�
     throw new Error('Для тестов укажите локальную MongoDB.');
   const client = await mongo.MongoClient.connect(uri, { serverSelectionTimeoutMS: 4000 });
   const db = client.db('santa_test_' + randomUUID().replaceAll('-', ''));
-  const server = application(db, token, () => 'santa_test_bot');
+  const notices = [];
+  const server = application(db, token, () => 'santa_test_bot', false, async (id, game) => {
+    notices.push({ id, game });
+  });
   t.after(async () => {
     server.closeAllConnections();
     if (server.listening) await new Promise((r) => server.close(r));
@@ -135,6 +138,7 @@ test('MongoDB и HTTP: обмен, повторы, права, совмести�
   assert.equal((await req(9, path)).value.count, 3);
   assert.equal((await req(2, path + '/draw', {})).status, 403);
   assert.equal((await req(9, path + '/draw', { count: 2 })).status, 409);
+  assert.deepEqual(notices, []);
   const draws = await Promise.all([req(9, path + '/draw', {}), req(9, path + '/draw', {})]);
   assert.ok(draws.every((r) => r.status === 200 && r.value.phase === 'drawn'));
   const first = await collection(db).findOne({ code });
@@ -160,6 +164,10 @@ test('MongoDB и HTTP: обмен, повторы, права, совмести�
   }
   await req(9, path + '/draw', {});
   assert.deepEqual((await collection(db).findOne({ code })).members, first.members);
+  assert.deepEqual(
+    notices.sort((a, b) => a.id - b.id),
+    [1, 2, 3].map((id) => ({ id, game: { code, name: input.name } }))
+  );
   const { old, rows } = fixture();
   await db.collection('santas').insertOne(old);
   await db.collection('participants').insertMany(rows);
