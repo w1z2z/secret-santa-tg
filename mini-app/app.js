@@ -3,6 +3,12 @@
   const app = document.querySelector('#app');
   const header = app.querySelector('#app-header');
   const scroller = app.querySelector('.page');
+  const keyboardDone = document.createElement('button');
+  keyboardDone.type = 'button';
+  keyboardDone.className = 'keyboard-done';
+  keyboardDone.textContent = 'Готово';
+  keyboardDone.hidden = true;
+  scroller.after(keyboardDone);
   const dialog = document.querySelector('#modal');
   const announce = document.querySelector('#announce');
   const telegram = window.Telegram?.WebApp;
@@ -212,6 +218,23 @@
     control.setAttribute('aria-pressed', String(snowEnabled));
     control.title = snowEnabled ? 'Выключить снег' : 'Включить снег';
   }
+  function updateKeyboardControls() {
+    const active = document.activeElement;
+    const editing =
+      scroller.contains(active) && active.matches('.form input[data-draft]:not([type="date"])');
+    keyboardDone.hidden = !editing && active !== keyboardDone;
+    if (!editing) return;
+
+    const viewport = window.visualViewport;
+    const frame = scroller.getBoundingClientRect();
+    const field = active.getBoundingClientRect();
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const top = Math.max(frame.top, viewportTop) + 12;
+    const bottom = Math.min(frame.bottom, viewportTop + (viewport?.height || window.innerHeight)) - 12;
+    if (bottom <= top) return;
+    if (field.bottom > bottom) scroller.scrollTop += field.bottom - bottom;
+    else if (field.top < top) scroller.scrollTop -= top - field.top;
+  }
   function applyViewport() {
     document.documentElement.style.setProperty(
       '--app-height',
@@ -223,6 +246,7 @@
       (telegram?.safeAreaInset?.bottom || 0) + (telegram?.contentSafeAreaInset?.bottom || 0);
     document.documentElement.style.setProperty('--tg-safe-top', `${safeTop}px`);
     document.documentElement.style.setProperty('--tg-safe-bottom', `${safeBottom}px`);
+    updateKeyboardControls();
   }
   function go(name, extra = {}, replace = false) {
     if (!replace)
@@ -523,17 +547,19 @@
   }
   function controls(game) {
     const host = canManage(game);
-    const ready = game.canDraw;
     return `<div class="game-actions">
       <div class="actions">
-        ${ready ? button('Распределить подарки', 'confirm', 'primary', 'gift', 'id="draw"') : ''}
-        ${button('Поделиться приглашением', 'share', ready || !host ? 'outline' : 'primary', 'share', 'id="share"')}
+        ${game.canDraw ? button('Распределить подарки', 'confirm', 'outline', 'gift', 'id="draw"') : ''}
+        ${button('Поделиться приглашением', 'share', host ? 'primary' : 'outline', 'share', 'id="share"')}
       </div>
       ${host ? invitationTag(game) : ''}
       ${host && !hasMember(game) ? `<div class="actions inline-invite">${button('Я тоже участвую', 'self', 'text', '', 'id="self"')}</div>` : ''}
-      ${host && !ready ? '<p class="remark">Для жеребьёвки нужно минимум три человека</p>' : ''}
+      ${host && !game.canDraw ? '<p class="remark">Для жеребьёвки нужно минимум три человека</p>' : ''}
       <p class="error" id="game-error" aria-live="polite" hidden></p>
     </div>`;
+  }
+  function openGameContent(game) {
+    return canManage(game) ? `${controls(game)}${members(game)}` : `${members(game)}${controls(game)}`;
   }
   function result(game) {
     const member = game.recipient;
@@ -564,10 +590,7 @@
   function gameScreen(game) {
     if (game.phase !== 'open')
       return `${heading(game, status(game))}${result(game)}${members(game)}`;
-    const content = canManage(game)
-      ? `${controls(game)}${members(game)}`
-      : `${members(game)}${controls(game)}`;
-    return `${heading(game, status(game))}<div id="game-live">${content}</div>`;
+    return `${heading(game, status(game))}<div id="game-live">${openGameContent(game)}</div>`;
   }
   function notice(title, text, action = '') {
     return `<h1 id="page-title" tabindex="-1">${title}</h1><p class="intro">${text}</p>${action}`;
@@ -642,9 +665,7 @@
     const active = document.activeElement;
     const focusedId = active?.id;
     const action = active?.dataset.act;
-    live.innerHTML = canManage(game)
-      ? `${controls(game)}${members(game)}`
-      : `${members(game)}${controls(game)}`;
+    live.innerHTML = openGameContent(game);
     if (live.contains(document.activeElement) || dialog.open || !action) return;
     (focusedId ? document.getElementById(focusedId) : node(`[data-act="${action}"]`, live))?.focus({
       preventScroll: true,
@@ -896,13 +917,14 @@
   function signature(game) {
     return JSON.stringify(game.members);
   }
-  function confirmContent(game, changed = false) {
-    return `<h2 id="modal-title">Распределить подарки?</h2>
-      <p>Распределить подарки между ${game.members.length} участниками и закрыть вступление?</p>
+  function confirmContent(game, changed = false, pending = false) {
+    return `<h2 id="modal-title">Все присоединились?</h2>
+      <p>Участников в игре — ${game.members.length}.</p>
+      <p>После жеребьёвки к игре больше нельзя будет присоединиться.</p>
       ${changed ? `<p class="error" role="status">Состав изменился. Проверь список и подтверди заново.</p>${people(game)}` : ''}
       <p class="error" id="draw-error" hidden></p>
       <div class="actions">
-        ${button('Распределить', 'draw', 'primary', '', `id="confirm-draw" ${game.members.length < 3 ? 'disabled' : ''}`)}
+        ${button('Распределить подарки', 'draw', 'primary', '', `id="confirm-draw" ${!game.canDraw || pending ? 'disabled' : ''}`)}
         ${button('Отмена', 'close', 'text', '', 'autofocus')}
       </div>`;
   }
@@ -917,7 +939,12 @@
   async function executeDraw() {
     const game = currentGame();
     const confirmation = modalState;
-    if (!game?.canDraw || !confirmation || confirmation.pending) return;
+    if (
+      !game?.canDraw ||
+      confirmation?.kind !== 'draw' ||
+      confirmation.gameId !== game.id ||
+      confirmation.pending
+    ) return;
     if (confirmation.signature !== signature(game)) {
       refreshModal();
       return;
@@ -945,9 +972,12 @@
       }
     } finally {
       confirmation.pending = false;
-      if (modalState === confirmation && control.isConnected) {
-        control.disabled = false;
-        control.textContent = 'Распределить';
+      if (modalState === confirmation) {
+        const button = node('#confirm-draw', dialog);
+        if (button) {
+          button.disabled = !currentGame()?.canDraw;
+          button.textContent = 'Распределить подарки';
+        }
       }
     }
   }
@@ -1097,8 +1127,8 @@
     }
     if (modalState.kind !== 'draw' || modalState.signature === signature(game)) return;
     modalState.signature = signature(game);
-    dialog.innerHTML = confirmContent(game, true);
-    node('#confirm-draw', dialog)?.focus();
+    dialog.innerHTML = confirmContent(game, true, modalState.pending);
+    node('[autofocus]', dialog)?.focus({ preventScroll: true });
   }
   async function refreshCurrentGame() {
     const game = currentGame();
@@ -1178,11 +1208,18 @@
     }
     saveDraft();
   });
+  app.addEventListener('focusin', updateKeyboardControls);
   app.addEventListener('focusout', (event) => {
+    requestAnimationFrame(updateKeyboardControls);
     const id = event.target.dataset.draft;
     if (!page.draft || !id || page.draft.busy) return;
     if (id === 'code' || id.startsWith('wish')) return;
     showError(id, validate(id));
+  });
+  keyboardDone.addEventListener('pointerdown', (event) => event.preventDefault());
+  keyboardDone.addEventListener('click', () => {
+    document.activeElement?.blur();
+    keyboardDone.hidden = true;
   });
   app.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1202,8 +1239,11 @@
     else submit();
   });
   document.addEventListener('visibilitychange', () => void tick());
+  window.addEventListener('resize', applyViewport);
   window.visualViewport?.addEventListener('resize', applyViewport);
+  window.visualViewport?.addEventListener('scroll', updateKeyboardControls);
   telegram?.BackButton?.onClick(back);
+  telegram?.onEvent?.('viewportChanged', applyViewport);
   telegram?.onEvent?.('safeAreaChanged', applyViewport);
   telegram?.onEvent?.('contentSafeAreaChanged', applyViewport);
   telegram?.ready?.();
